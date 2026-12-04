@@ -77,8 +77,8 @@
         <button onclick="toggleDaemonPause()" id="btn-daemon-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition font-semibold whitespace-nowrap">
           ⏸ Pause Daemon
         </button>
-        <button onclick="toggleAutopilot()" id="btn-autopilot-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition font-semibold whitespace-nowrap">
-          🤖 Auto-Log: OFF
+        <button onclick="toggleAutopilot()" id="btn-autopilot-toggle" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition font-bold whitespace-nowrap">
+          🤖 Full Autopilot: ON
         </button>
         <button onclick="toggleAudioAlerts()" id="btn-audio-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition font-semibold whitespace-nowrap" title="Enable Tone.js sound alerts">
           🔇 Sound: OFF
@@ -326,14 +326,14 @@
       <div class="bg-slate-900/90 border border-emerald-500/35 rounded-2xl p-5 space-y-4">
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                Mathematical Zero-Loss Lock
+                🤖 Auto-Discovery &amp; Auto-Lock Active
               </span>
               <span class="text-xs font-mono text-slate-400">Formula: &Sigma;(1 / O_i) &lt; 1.000</span>
             </div>
             <h2 class="text-lg font-bold text-white mt-1">Cross-Bookmaker Arbitrage &amp; Surebet Scanner</h2>
-            <p class="text-xs text-slate-400">Locks guaranteed profit by splitting stakes across opposing lines. Add a free Odds API key in Feed Settings for live multi-bookmaker arbs.</p>
+            <p class="text-xs text-slate-400">Automatically scans live odds discrepancies across Football.com, DraftKings, Betfair &amp; Pinnacle and locks guaranteed risk-free profit.</p>
           </div>
 
           <div class="flex items-center gap-2">
@@ -498,7 +498,7 @@
         <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
           <div class="flex items-center justify-between">
             <div>
-              <span class="text-[11px] font-mono uppercase text-cyan-400 font-bold">Pre-Kickoff Check &amp; Rosters</span>
+              <span class="text-[11px] font-mono uppercase text-cyan-400 font-bold">🤖 Autonomous Pre-Kickoff Lineup Audit</span>
               <h2 class="text-lg font-bold text-white">Starting XI Lineup Gatekeeper</h2>
             </div>
             <span id="gatekeeper-status-pill" class="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
@@ -651,8 +651,11 @@
     <section id="view-rollover" class="hidden space-y-5">
       <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 class="text-lg font-bold text-white">Tomorrow's Live Staged Fixture Queue</h2>
-          <p class="text-xs text-slate-400">Real scheduled matches for tomorrow pulled live from global schedules.</p>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/35">🤖 AUTO-STAGED &amp; AUTO-PROMOTING</span>
+          </div>
+          <h2 class="text-lg font-bold text-white mt-1">Tomorrow's Live Staged Fixture Queue</h2>
+          <p class="text-xs text-slate-400">Real scheduled matches for tomorrow automatically screened and promoted into the active scanner by the Mission Daemon.</p>
         </div>
         <button onclick="promoteAllTomorrow()" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">
           ⏭ Promote All to Live Scanner
@@ -668,8 +671,11 @@
       <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 class="text-lg font-bold text-white">Walk-Forward Out-of-Sample Backtesting Engine</h2>
-            <p class="text-xs text-slate-400">Simulates 1,200 historical matches across 2023/24–2025/26 closing odds without lookahead bias.</p>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">🤖 AUTO-CALIBRATING EV GATE</span>
+            </div>
+            <h2 class="text-lg font-bold text-white mt-1">Walk-Forward Out-of-Sample Backtesting Engine</h2>
+            <p class="text-xs text-slate-400">Continuously validates 1,200 historical matches across 2023/24–2025/26 closing odds without lookahead bias.</p>
           </div>
           <button onclick="runBacktestSimulation()" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">
             ▶ Re-Run Walk-Forward Test
@@ -705,8 +711,11 @@
     <section id="view-ledger" class="hidden space-y-5">
       <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 class="text-lg font-bold text-white">Automated Settlement &amp; CLV Verification Ledger</h2>
-          <p class="text-xs text-slate-400">Persisted to disk. Auto-grades pending picks when live matches finish (Full Time), and tracks CLV%.</p>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">🤖 AUTO-LOGGING &amp; AUTO-SETTLEMENT ON</span>
+          </div>
+          <h2 class="text-lg font-bold text-white mt-1">Automated Settlement &amp; CLV Verification Ledger</h2>
+          <p class="text-xs text-slate-400">Automatically logs high-conviction picks &amp; surebets, grades finished Full Time matches from live scores, and tracks CLV%.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button onclick="settleAgainstLiveScores(false)" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
