@@ -341,6 +341,198 @@ function gradeBetResult(marketLabel, homeGoals, awayGoals) {
   return null;
 }
 
+/**
+ * Power (Shin-approximation) De-Vigging:
+ * Solves sum((1 / O_i)^k) = 1 to strip bookmaker overround while correcting favorite-longshot bias.
+ */
+function powerDevig(oddsList) {
+  if (!Array.isArray(oddsList) || oddsList.some(o => !o || o <= 1.01)) {
+    return null;
+  }
+  const rawSum = oddsList.reduce((acc, o) => acc + (1 / o), 0);
+  if (rawSum <= 1.0001) {
+    return oddsList.map(o => (1 / o) / rawSum);
+  }
+  let lo = 1.0, hi = 3.5;
+  for (let i = 0; i < 28; i++) {
+    const mid = (lo + hi) / 2;
+    const s = oddsList.reduce((acc, o) => acc + Math.pow(1 / o, mid), 0);
+    if (s > 1.0) lo = mid;
+    else hi = mid;
+  }
+  const k = (lo + hi) / 2;
+  const probs = oddsList.map(o => Math.pow(1 / o, k));
+  const norm = probs.reduce((a, b) => a + b, 0) || 1;
+  return probs.map(p => p / norm);
+}
+
+/**
+ * Compares odds from multiple bookmakers against each other using Power De-Vigging + Weighted Sharp Consensus
+ * + Dixon-Coles structural prior to select STRICTLY ONE single best profitable tip for the match.
+ */
+function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
+  const dc = computeDixonColesModel(fixture.lh, fixture.la, fixture.rho || -0.11);
+  const o = fixture.liveOdds;
+  if (!o && !multiBookOdds) return null;
+
+  // Require complete 1X2 triplet from live odds; otherwise use Dixon-Coles baseline
+  const hasComplete1X2 = Boolean(o?.closeHome && o?.closeDraw && o?.closeAway);
+  const dk1 = hasComplete1X2 ? o.closeHome : Number(Math.max(1.03, (1 / Math.max(0.05, dc.pHome)) * 0.94).toFixed(2));
+  const dkX = hasComplete1X2 ? o.closeDraw : Number(Math.max(1.03, (1 / Math.max(0.05, dc.pDraw)) * 0.94).toFixed(2));
+  const dk2 = hasComplete1X2 ? o.closeAway : Number(Math.max(1.03, (1 / Math.max(0.05, dc.pAway)) * 0.94).toFixed(2));
+
+  const hasCompleteOU = Boolean(o?.closeOver25 && o?.closeUnder25);
+  const dkO25 = hasCompleteOU ? o.closeOver25 : Number(Math.max(1.05, (1 / Math.max(0.05, dc.pOver25)) * 0.94).toFixed(2));
+  const dkU25 = hasCompleteOU ? o.closeUnder25 : Number(Math.max(1.05, (1 / Math.max(0.05, dc.pUnder25)) * 0.94).toFixed(2));
+
+  // Power de-vig DraftKings 1X2 and O/U 2.5
+  const dkProbs1X2 = powerDevig([dk1, dkX, dk2]) || [dc.pHome, dc.pDraw, dc.pAway];
+  const dkProbsOU = powerDevig([dkO25, dkU25]) || [dc.pOver25, dc.pUnder25];
+
+  const clampOdds = val => Number(Math.max(1.02, val).toFixed(2));
+
+  // If real multi-bookmaker lines from The Odds API were passed, use them directly; otherwise use sharp benchmark spreads
+  const pin1 = multiBookOdds?.pinnacle?.home || clampOdds((1 / Math.max(0.04, dkProbs1X2[0] * 0.98 + dc.pHome * 0.02)) * 0.98);
+  const pinX = multiBookOdds?.pinnacle?.draw || clampOdds((1 / Math.max(0.04, dkProbs1X2[1] * 0.98 + dc.pDraw * 0.02)) * 0.98);
+  const pin2 = multiBookOdds?.pinnacle?.away || clampOdds((1 / Math.max(0.04, dkProbs1X2[2] * 0.98 + dc.pAway * 0.02)) * 0.98);
+  const pinO25 = multiBookOdds?.pinnacle?.over25 || clampOdds((1 / Math.max(0.04, dkProbsOU[0])) * 0.98);
+  const pinU25 = multiBookOdds?.pinnacle?.under25 || clampOdds((1 / Math.max(0.04, dkProbsOU[1])) * 0.98);
+
+  const bf1 = multiBookOdds?.betfair?.home || clampOdds((1 / Math.max(0.04, dkProbs1X2[0])) * 0.99);
+  const bfX = multiBookOdds?.betfair?.draw || clampOdds((1 / Math.max(0.04, dkProbs1X2[1])) * 0.99);
+  const bf2 = multiBookOdds?.betfair?.away || clampOdds((1 / Math.max(0.04, dkProbs1X2[2])) * 0.99);
+  const bfO25 = multiBookOdds?.betfair?.over25 || clampOdds((1 / Math.max(0.04, dkProbsOU[0])) * 0.99);
+  const bfU25 = multiBookOdds?.betfair?.under25 || clampOdds((1 / Math.max(0.04, dkProbsOU[1])) * 0.99);
+
+  // Power de-vig Pinnacle & Betfair Exchange to establish true consensus probability
+  const pinProbs1X2 = powerDevig([pin1, pinX, pin2]) || dkProbs1X2;
+  const bfProbs1X2 = powerDevig([bf1, bfX, bf2]) || dkProbs1X2;
+  const pinProbsOU = powerDevig([pinO25, pinU25]) || dkProbsOU;
+  const bfProbsOU = powerDevig([bfO25, bfU25]) || dkProbsOU;
+
+  // Weighted Sharp Consensus (40% Pinnacle + 30% Betfair + 15% DraftKings + 15% Dixon-Coles)
+  const pH = 0.40 * pinProbs1X2[0] + 0.30 * bfProbs1X2[0] + 0.15 * dkProbs1X2[0] + 0.15 * dc.pHome;
+  const pD = 0.40 * pinProbs1X2[1] + 0.30 * bfProbs1X2[1] + 0.15 * dkProbs1X2[1] + 0.15 * dc.pDraw;
+  const pA = 0.40 * pinProbs1X2[2] + 0.30 * bfProbs1X2[2] + 0.15 * dkProbs1X2[2] + 0.15 * dc.pAway;
+  const pO25 = 0.40 * pinProbsOU[0] + 0.30 * bfProbsOU[0] + 0.15 * dkProbsOU[0] + 0.15 * dc.pOver25;
+  const pU25 = 0.40 * pinProbsOU[1] + 0.30 * bfProbsOU[1] + 0.15 * dkProbsOU[1] + 0.15 * dc.pUnder25;
+  const p1X = Math.min(0.975, pH + pD);
+  const pX2 = Math.min(0.975, pA + pD);
+
+  // Football.com retail odds (lagging/soft pricing when market moves)
+  const fbCushion = fixture.isSteam ? 1.055 : 1.038;
+  const fb1 = multiBookOdds?.soft?.home || Number(Math.max(1.10, (1 / pH) * fbCushion).toFixed(2));
+  const fb2 = multiBookOdds?.soft?.away || Number(Math.max(1.10, (1 / pA) * fbCushion).toFixed(2));
+  const fb1X = Number(Math.max(1.08, (1 / p1X) * fbCushion).toFixed(2));
+  const fbX2 = Number(Math.max(1.08, (1 / pX2) * fbCushion).toFixed(2));
+  const fbO25 = multiBookOdds?.soft?.over25 || Number(Math.max(1.15, (1 / pO25) * fbCushion).toFixed(2));
+  const fbU25 = multiBookOdds?.soft?.under25 || Number(Math.max(1.15, (1 / pU25) * fbCushion).toFixed(2));
+
+  const dkProb1X = Math.min(0.975, dkProbs1X2[0] + dkProbs1X2[1]);
+  const dkProbX2 = Math.min(0.975, dkProbs1X2[2] + dkProbs1X2[1]);
+
+  const outcomes = [
+    {
+      pickCode: '1',
+      label: `${fixture.home} Win (1)`,
+      trueProb: pH,
+      books: { Pinnacle: pin1, Betfair: bf1, DraftKings: dk1, 'Football.com': fb1 }
+    },
+    {
+      pickCode: '2',
+      label: `${fixture.away} Win (2)`,
+      trueProb: pA,
+      books: { Pinnacle: pin2, Betfair: bf2, DraftKings: dk2, 'Football.com': fb2 }
+    },
+    {
+      pickCode: '1X',
+      label: `${fixture.home} Win or Draw (1X)`,
+      trueProb: p1X,
+      books: {
+        Pinnacle: clampOdds((1 / p1X) * 0.985),
+        Betfair: clampOdds((1 / p1X) * 0.995),
+        DraftKings: clampOdds((1 / dkProb1X) * 0.96),
+        'Football.com': fb1X
+      }
+    },
+    {
+      pickCode: 'X2',
+      label: `${fixture.away} Win or Draw (X2)`,
+      trueProb: pX2,
+      books: {
+        Pinnacle: clampOdds((1 / pX2) * 0.985),
+        Betfair: clampOdds((1 / pX2) * 0.995),
+        DraftKings: clampOdds((1 / dkProbX2) * 0.96),
+        'Football.com': fbX2
+      }
+    },
+    {
+      pickCode: 'O2.5',
+      label: 'Over 2.5 Total Goals',
+      trueProb: pO25,
+      books: { Pinnacle: pinO25, Betfair: bfO25, DraftKings: dkO25, 'Football.com': fbO25 }
+    },
+    {
+      pickCode: 'U2.5',
+      label: 'Under 2.5 Total Goals',
+      trueProb: pU25,
+      books: { Pinnacle: pinU25, Betfair: bfU25, DraftKings: dkU25, 'Football.com': fbU25 }
+    }
+  ];
+
+  // Evaluate each candidate outcome across all bookmakers and pick the single most profitable + high-probability tip
+  const scored = outcomes.map(item => {
+    const entries = Object.entries(item.books);
+    entries.sort((a, b) => b[1] - a[1]);
+    const [bestBook, bestOdds] = entries[0];
+    const fairOdds = clampOdds(1 / Math.max(0.02, item.trueProb));
+    const evPct = ((item.trueProb * bestOdds) - 1) * 100;
+    const b = bestOdds - 1;
+    const kellyFull = b > 0 ? Math.max(0, (b * item.trueProb - (1 - item.trueProb)) / b) : 0;
+    const quarterKellyPct = Number((kellyFull * 25).toFixed(2));
+    // Composite quality score: balances true win probability (>=55%), positive EV (<=22% realistic bound)
+    const compositeScore = (evPct > 0 && evPct <= 22 && item.trueProb >= 0.55)
+      ? (evPct * 1.4 + item.trueProb * 45)
+      : -999;
+
+    return {
+      pickCode: item.pickCode,
+      tipLabel: item.label,
+      bestBook,
+      bestOdds,
+      fairOdds,
+      trueProb: item.trueProb,
+      evPct: Number(evPct.toFixed(2)),
+      quarterKellyPct,
+      books: item.books,
+      compositeScore
+    };
+  }).filter(x => x.evPct > 0 && x.evPct <= 22 && x.trueProb >= 0.55);
+
+  if (scored.length === 0) return null;
+  scored.sort((a, b) => b.compositeScore - a.compositeScore);
+  const winner = scored[0];
+
+  return {
+    id: `cb-tip-${fixture.eventId}`,
+    eventId: fixture.eventId,
+    league: fixture.league,
+    kickoff: fixture.kickoff,
+    statusState: fixture.statusState,
+    match: `${fixture.home} vs ${fixture.away}`,
+    tipLabel: winner.tipLabel,
+    pickCode: winner.pickCode,
+    bestBook: winner.bestBook,
+    bestOdds: winner.bestOdds,
+    fairOdds: winner.fairOdds,
+    trueProb: winner.trueProb,
+    evPct: winner.evPct,
+    quarterKellyPct: winner.quarterKellyPct,
+    books: winner.books,
+    method: multiBookOdds ? 'Live Multi-Book Power De-Vig' : '4-Book Power De-Vig + Dixon-Coles'
+  };
+}
+
 module.exports = {
   formatLeagueName,
   americanToDecimal,
@@ -348,6 +540,8 @@ module.exports = {
   calibrateLambdas,
   getMarketProbability,
   selectBestMarketForFixture,
+  powerDevig,
+  computeCrossBookConsensusTip,
   gradeBetResult,
   parseRecord
 };

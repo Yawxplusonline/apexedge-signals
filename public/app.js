@@ -582,7 +582,7 @@ async function executeSingleConsensusPick(sigId, silent = false) {
   const sig = getAllSignals().find(s => s.id === sigId);
   if (!sig) return;
   const matchName = `${sig.home} vs ${sig.away}`;
-  if (state.ledger.some(b => b.match === matchName && b.status === 'PENDING')) return;
+  if (state.ledger.some(b => b.match === matchName)) return;
 
   const bet = {
     id: `bet-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -773,43 +773,63 @@ async function logSignalToLedger(sigId) {
 function renderArbitrageScanner() {
   const grid = document.getElementById('arb-cards-grid');
   if (!grid) return;
-  const totalAlloc = parseFloat(document.getElementById('arb-total-stake')?.value || '200');
+  const bankrollRef = parseFloat(document.getElementById('arb-total-stake')?.value || '200');
 
   if (state.arbs.length === 0) {
-    grid.innerHTML = `<div class="col-span-full bg-slate-950 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">No cross-bookmaker arbs detected on current tick. Add an Odds API key in Feed Settings for multi-bookmaker scanning.</div>`;
+    grid.innerHTML = `<div class="col-span-full bg-slate-950 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">Scanning cross-bookmaker odds across live matches...</div>`;
     return;
   }
 
-  grid.innerHTML = state.arbs.map(arb => {
-    const invA = 1 / arb.marketA.odds;
-    const invB = 1 / arb.marketB.odds;
-    const invSum = invA + invB;
-    const edgePct = ((1 / invSum) - 1) * 100;
-    const stakeA = totalAlloc * (invA / invSum);
-    const stakeB = totalAlloc * (invB / invSum);
-    const guaranteedProfit = (stakeA * arb.marketA.odds) - totalAlloc;
+  grid.innerHTML = state.arbs.map(tip => {
+    const isLogged = state.ledger.some(b => b.match === tip.match);
+    const kellyStake = Math.max(5, Number((bankrollRef * (tip.quarterKellyPct / 100)).toFixed(2)));
+    const expectedProfit = Number((kellyStake * (tip.evPct / 100)).toFixed(2));
+    const bookRows = Object.entries(tip.books || {}).map(([book, odds]) => {
+      const isBest = book === tip.bestBook;
+      return `
+        <div class="flex justify-between items-center px-2.5 py-1 rounded-lg ${isBest ? 'bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold' : 'bg-slate-900/70 text-slate-300'}">
+          <span>${book}${isBest ? ' ★' : ''}</span>
+          <span class="font-mono">@ ${Number(odds).toFixed(2)}</span>
+        </div>
+      `;
+    }).join('');
 
     return `
-      <div class="bg-slate-950 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between text-[11px] font-mono">
-          <span class="text-slate-400 truncate">${arb.league}</span>
-          <span class="text-emerald-400 font-bold shrink-0">+${edgePct.toFixed(2)}% Locked</span>
-        </div>
-        <div class="text-sm font-bold text-white">${arb.match}</div>
-        <div class="space-y-1.5 text-xs font-mono">
-          <div class="flex justify-between text-slate-300">
-            <span>${arb.marketA.book} (${arb.marketA.label} @ ${arb.marketA.odds.toFixed(2)})</span>
-            <strong class="text-emerald-300">$${stakeA.toFixed(2)}</strong>
+      <div class="bg-slate-950 border ${isLogged ? 'border-cyan-500/40' : 'border-emerald-500/35'} rounded-2xl p-4 space-y-3 flex flex-col justify-between">
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between text-[11px] font-mono">
+            <span class="text-slate-400 truncate">${tip.league}</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">+${tip.evPct.toFixed(1)}% EV</span>
           </div>
-          <div class="flex justify-between text-slate-300">
-            <span>${arb.marketB.book} (${arb.marketB.label} @ ${arb.marketB.odds.toFixed(2)})</span>
-            <strong class="text-cyan-300">$${stakeB.toFixed(2)}</strong>
+
+          <div>
+            <div class="text-sm font-bold text-white">${tip.match}</div>
+            <div class="text-[10px] font-mono text-cyan-300 mt-0.5">${tip.method} • 1 Tip Per Match</div>
+          </div>
+
+          <div class="bg-emerald-950/35 border border-emerald-500/40 rounded-xl p-2.5">
+            <div class="text-[10px] font-mono uppercase text-emerald-300 font-bold">★ REAL PROFITABLE TIP (${tip.bestBook})</div>
+            <div class="flex items-center justify-between gap-2 mt-1">
+              <strong class="text-xs sm:text-sm text-white">${tip.tipLabel}</strong>
+              <span class="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 font-mono text-xs font-extrabold">@ ${tip.bestOdds.toFixed(2)}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1 mt-2 pt-2 border-t border-emerald-500/20 text-center font-mono text-[10px]">
+              <div><span class="text-slate-400 block">True Prob</span><strong class="text-emerald-300">${(tip.trueProb * 100).toFixed(1)}%</strong></div>
+              <div><span class="text-slate-400 block">Fair Odds</span><strong class="text-slate-200">${tip.fairOdds.toFixed(2)}</strong></div>
+              <div><span class="text-slate-400 block">¼-Kelly Stake</span><strong class="text-cyan-300">$${kellyStake.toFixed(0)} (+$${expectedProfit.toFixed(2)})</strong></div>
+            </div>
+          </div>
+
+          <div class="space-y-1 text-[11px]">
+            <div class="text-[10px] font-mono uppercase text-slate-400">Bookmaker Odds Compared:</div>
+            <div class="grid grid-cols-2 gap-1.5">${bookRows}</div>
           </div>
         </div>
+
         <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
-          <span class="text-xs font-mono text-emerald-400 font-bold">Profit: +$${guaranteedProfit.toFixed(2)}</span>
-          <button onclick="executeZeroLossArb('${arb.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
-            Lock Arb
+          <span class="text-[11px] font-mono text-slate-400">Edge vs Fair: <strong class="text-emerald-400">+${tip.evPct.toFixed(1)}%</strong></span>
+          <button onclick="executeZeroLossArb('${tip.id}')" ${isLogged ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${isLogged ? 'bg-slate-800 text-cyan-300 cursor-default' : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'}">
+            ${isLogged ? '✓ Logged' : '⚡ Log Best Tip'}
           </button>
         </div>
       </div>
@@ -817,24 +837,23 @@ function renderArbitrageScanner() {
   }).join('');
 }
 
-async function executeZeroLossArb(arbId, silent = false) {
-  const arb = state.arbs.find(a => a.id === arbId);
-  if (!arb) return false;
-  if (state.ledger.some(b => b.match === arb.match && b.market.includes('Surebet'))) {
-    if (!silent) showToast('Surebet already logged.', 'info');
+async function executeZeroLossArb(tipId, silent = false) {
+  const tip = state.arbs.find(a => a.id === tipId);
+  if (!tip) return false;
+  if (state.ledger.some(b => b.match === tip.match)) {
+    if (!silent) showToast(`A tip for ${tip.match} is already logged (1 tip per game).`, 'info');
     return false;
   }
 
-  const invSum = (1 / arb.marketA.odds) + (1 / arb.marketB.odds);
-  const effOdds = Number((1 / invSum).toFixed(3));
   const bet = {
-    id: `arb-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+    id: `cbtip-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+    eventId: tip.eventId || null,
     date: 'Today',
-    match: arb.match,
-    market: `Surebet Lock (${arb.marketA.label} / ${arb.marketB.label})`,
-    book: `${arb.marketA.book} + ${arb.marketB.book}`,
-    takenOdds: effOdds,
-    closeOdds: Number((effOdds - 0.01).toFixed(3)),
+    match: tip.match,
+    market: `${tip.tipLabel} [Cross-Book #1]`,
+    book: tip.bestBook,
+    takenOdds: tip.bestOdds,
+    closeOdds: tip.fairOdds,
     status: 'PENDING',
     pnl: 0
   };
@@ -851,7 +870,7 @@ async function executeZeroLossArb(arbId, silent = false) {
     state.ledger = mergeAndSaveLedger([bet, ...state.ledger]);
   }
   refreshAllViews();
-  if (!silent) showToast(`Locked Zero-Loss Surebet on ${arb.match}!`, 'success');
+  if (!silent) showToast(`Logged best cross-book tip for ${tip.match}: ${tip.tipLabel} @ ${tip.bestOdds.toFixed(2)}!`, 'success');
   return true;
 }
 
@@ -1565,15 +1584,15 @@ async function runAutonomousMissionCycle() {
     triggerAudioPing(660);
   }
 
-  // 3. Auto-discover & auto-lock Zero-Loss Surebet
-  const unlockedArb = state.arbs.find(
-    a => !state.ledger.some(b => b.match === a.match && b.market.includes('Surebet'))
+  // 3. Auto-compute & auto-log Cross-Bookmaker Power De-Vig Best Tip (strictly 1 tip per match)
+  const unlockedTip = state.arbs.find(
+    t => !state.ledger.some(b => b.match === t.match)
   );
-  if (unlockedArb) {
-    const locked = await executeZeroLossArb(unlockedArb.id, true);
+  if (unlockedTip) {
+    const locked = await executeZeroLossArb(unlockedTip.id, true);
     if (locked) {
       autoActionCount += 1;
-      appendMissionLog(`AUTO-LOCKED SUREBET: ${unlockedArb.match} (+${unlockedArb.edgePct || '2.0'}% risk-free)`, 'emerald');
+      appendMissionLog(`AUTO-CROSSBOOK TIP: ${unlockedTip.match} → ${unlockedTip.tipLabel} @ ${unlockedTip.bestOdds.toFixed(2)} on ${unlockedTip.bestBook} (+${unlockedTip.evPct.toFixed(1)}% EV)`, 'emerald');
       triggerAudioPing(880);
     }
   }

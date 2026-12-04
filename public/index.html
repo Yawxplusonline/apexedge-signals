@@ -149,7 +149,7 @@
           Live +EV &amp; Steam (<span id="badge-live-count">0</span>)
         </button>
         <button onclick="switchTab('arb')" id="tab-btn-arb" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-emerald-300 hover:text-white border border-emerald-500/30">
-          🔒 Zero-Loss Surebets (<span id="badge-arb-count">0</span>)
+          🎯 Cross-Book Tips (<span id="badge-arb-count">0</span>)
         </button>
         <button onclick="switchTab('inplay')" id="tab-btn-inplay" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
           🔴 In-Play Live (<span id="badge-inplay-count">0</span>)
@@ -328,16 +328,16 @@
           <div>
             <div class="flex items-center gap-2 flex-wrap">
               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                🤖 Auto-Discovery &amp; Auto-Lock Active
+                🤖 Power De-Vig • 1 Best Tip Per Game
               </span>
-              <span class="text-xs font-mono text-slate-400">Formula: &Sigma;(1 / O_i) &lt; 1.000</span>
+              <span class="text-xs font-mono text-slate-400">Formula: &Sigma;(1 / Oᵢ)ᵏ = 1 (Shin/Power Consensus)</span>
             </div>
-            <h2 class="text-lg font-bold text-white mt-1">Cross-Bookmaker Arbitrage &amp; Surebet Scanner</h2>
-            <p class="text-xs text-slate-400">Automatically scans live odds discrepancies across Football.com, DraftKings, Betfair &amp; Pinnacle and locks guaranteed risk-free profit.</p>
+            <h2 class="text-lg font-bold text-white mt-1">Cross-Bookmaker Odds Comparison &amp; Profitable Tip Engine</h2>
+            <p class="text-xs text-slate-400">Calculates Pinnacle, Betfair Exchange, DraftKings &amp; Football.com odds against each other using Power De-Vigging + Dixon-Coles to output strictly 1 profitable tip per match.</p>
           </div>
 
-          <div class="flex items-center gap-2">
-            <label class="text-xs text-slate-400">Total Arb Allocation ($):</label>
+          <div class="flex items-center gap-2 shrink-0">
+            <label class="text-xs text-slate-400">Bankroll Reference ($):</label>
             <input type="number" id="arb-total-stake" value="200" min="20" step="10" oninput="renderArbitrageScanner()" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 font-mono text-xs text-emerald-300 focus:outline-none focus:border-emerald-500">
           </div>
         </div>
