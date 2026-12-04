@@ -55,32 +55,32 @@
 
   <!-- MISSION CONTROL STATUS BAR -->
   <div class="bg-slate-900/95 border-b border-emerald-500/25 px-3 sm:px-6 py-2">
-    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-      <div class="flex items-center gap-3 flex-wrap">
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold">
+    <div class="max-w-7xl mx-auto flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 text-[11px] font-mono">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold whitespace-nowrap">
           <span id="daemon-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span>
           <span id="daemon-status-label">LIVE FEED DAEMON: ACTIVE (15s)</span>
         </span>
-        <span class="text-slate-400">UTC: <strong id="mission-utc-clock" class="text-cyan-300">--:--:--</strong></span>
+        <span class="text-slate-400 whitespace-nowrap">UTC: <strong id="mission-utc-clock" class="text-cyan-300">--:--:--</strong></span>
         <span class="hidden md:inline text-slate-500">|</span>
-        <span class="hidden md:inline text-slate-400">Next Refresh: <strong id="next-scan-countdown" class="text-emerald-300">15.0s</strong></span>
-        <span class="hidden lg:inline text-slate-500">|</span>
-        <span id="feed-source-badge" class="hidden lg:inline-flex items-center gap-1 text-cyan-300">
+        <span class="hidden md:inline text-slate-400 whitespace-nowrap">Next Refresh: <strong id="next-scan-countdown" class="text-emerald-300">15.0s</strong></span>
+        <span class="hidden xl:inline text-slate-500">|</span>
+        <span id="feed-source-badge" class="hidden xl:inline-flex items-center gap-1 text-cyan-300 whitespace-nowrap">
           📡 ESPN Live Scoreboard + Odds
         </span>
       </div>
 
-      <div class="flex items-center gap-2 flex-wrap">
-        <button onclick="openSettingsModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 transition font-semibold">
+      <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+        <button onclick="openSettingsModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 transition font-semibold whitespace-nowrap">
           🔌 Feed Settings
         </button>
-        <button onclick="toggleDaemonPause()" id="btn-daemon-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition font-semibold">
+        <button onclick="toggleDaemonPause()" id="btn-daemon-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition font-semibold whitespace-nowrap">
           ⏸ Pause Daemon
         </button>
-        <button onclick="toggleAutopilot()" id="btn-autopilot-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition font-semibold">
+        <button onclick="toggleAutopilot()" id="btn-autopilot-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition font-semibold whitespace-nowrap">
           🤖 Auto-Log: OFF
         </button>
-        <button onclick="toggleAudioAlerts()" id="btn-audio-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition font-semibold" title="Enable Tone.js sound alerts">
+        <button onclick="toggleAudioAlerts()" id="btn-audio-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition font-semibold whitespace-nowrap" title="Enable Tone.js sound alerts">
           🔇 Sound: OFF
         </button>
       </div>
@@ -92,83 +92,81 @@
         <span class="text-cyan-400 font-bold shrink-0">[LIVE-SYNC]</span>
         <span id="telemetry-stream-line" class="truncate text-emerald-300">Connecting to live football fixtures &amp; real-time market odds feed...</span>
       </div>
-      <span id="auto-cycle-counter" class="text-[10px] text-cyan-300 shrink-0 hidden sm:inline">Syncs: 0 | Live Matches: 0</span>
+      <span id="auto-cycle-counter" class="text-[10px] text-cyan-300 shrink-0 hidden sm:inline whitespace-nowrap">Syncs: 0 | Live Matches: 0</span>
     </div>
   </div>
 
   <!-- TOP HEADER & KPI STRIP -->
-  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5">
-      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+  <header class="sticky top-0 z-30 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/90">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3">
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
         <!-- Brand -->
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow-lg shadow-emerald-500/20">
-              AE
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow-lg shadow-emerald-500/20 shrink-0">
+            AE
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">ApexEdge Signals</h1>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                Live Fixtures &amp; Odds • v12.0
+              </span>
             </div>
-            <div>
-              <div class="flex items-center gap-2 flex-wrap">
-                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">ApexEdge Signals</h1>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  Live Fixtures &amp; Odds • v12.0
-                </span>
-              </div>
-              <p class="text-xs text-slate-400">Real-Time Global Football Fixtures • Market-Calibrated Dixon-Coles • Football.com Edge Tracker</p>
-            </div>
+            <p class="text-xs text-slate-400 truncate">Real-Time Global Football Fixtures • Market-Calibrated Dixon-Coles • Football.com Edge Tracker</p>
           </div>
         </div>
 
         <!-- KPI Strip -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
-          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 min-w-[110px]">
             <div class="text-[10px] font-medium uppercase tracking-wider text-slate-400">Ledger Yield</div>
-            <div id="kpi-roi" class="text-sm sm:text-base font-mono font-bold text-emerald-400 mt-0.5">0.0%</div>
+            <div id="kpi-roi" class="text-xs sm:text-sm font-mono font-bold text-emerald-400 mt-0.5 whitespace-nowrap">0.0%</div>
           </div>
 
-          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 min-w-[125px]">
             <div class="text-[10px] font-medium uppercase tracking-wider text-slate-400">Hit Rate</div>
-            <div id="kpi-hitrate" class="text-sm sm:text-base font-mono font-bold text-cyan-400 mt-0.5">0.0% (0W-0L)</div>
+            <div id="kpi-hitrate" class="text-xs sm:text-sm font-mono font-bold text-cyan-400 mt-0.5 whitespace-nowrap">0.0% (0W-0L)</div>
           </div>
 
-          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 min-w-[100px]">
             <div class="text-[10px] font-medium uppercase tracking-wider text-slate-400">Avg CLV</div>
-            <div id="kpi-clv" class="text-sm sm:text-base font-mono font-bold text-amber-400 mt-0.5">+0.0%</div>
+            <div id="kpi-clv" class="text-xs sm:text-sm font-mono font-bold text-amber-400 mt-0.5 whitespace-nowrap">+0.0%</div>
           </div>
 
-          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 min-w-[140px]">
             <div class="text-[10px] font-medium uppercase tracking-wider text-slate-400">Live Slate</div>
-            <div id="kpi-feed-status" class="text-sm sm:text-base font-mono font-bold text-emerald-400 mt-0.5">SYNCING...</div>
+            <div id="kpi-feed-status" class="text-xs sm:text-sm font-mono font-bold text-emerald-400 mt-0.5 whitespace-nowrap">SYNCING...</div>
           </div>
         </div>
       </div>
 
-      <!-- Primary Navigation Tabs -->
-      <nav class="mt-3.5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" aria-label="Main Navigation">
-        <button onclick="switchTab('betnow')" id="tab-btn-betnow" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow-md shadow-emerald-500/20">
+      <!-- Primary Navigation Tabs (Wrap cleanly so all 9 tabs are always visible) -->
+      <nav class="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Main Navigation">
+        <button onclick="switchTab('betnow')" id="tab-btn-betnow" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow-md shadow-emerald-500/20">
           ⚡ Bet Now (<span id="badge-betnow-count">0</span>)
         </button>
-        <button onclick="switchTab('signals')" id="tab-btn-signals" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+        <button onclick="switchTab('signals')" id="tab-btn-signals" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
           Live +EV &amp; Steam (<span id="badge-live-count">0</span>)
         </button>
-        <button onclick="switchTab('arb')" id="tab-btn-arb" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-emerald-300 hover:text-white border border-emerald-500/30">
+        <button onclick="switchTab('arb')" id="tab-btn-arb" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-emerald-300 hover:text-white border border-emerald-500/30">
           🔒 Zero-Loss Surebets (<span id="badge-arb-count">0</span>)
         </button>
-        <button onclick="switchTab('inplay')" id="tab-btn-inplay" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+        <button onclick="switchTab('inplay')" id="tab-btn-inplay" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
           🔴 In-Play Live (<span id="badge-inplay-count">0</span>)
         </button>
-        <button onclick="switchTab('calibration')" id="tab-btn-calibration" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+        <button onclick="switchTab('calibration')" id="tab-btn-calibration" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
           Elo &amp; Lineup Gatekeeper
         </button>
-        <button onclick="switchTab('lab')" id="tab-btn-lab" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+        <button onclick="switchTab('lab')" id="tab-btn-lab" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
           Dixon-Coles Lab
         </button>
-        <button onclick="switchTab('rollover')" id="tab-btn-rollover" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+        <button onclick="switchTab('rollover')" id="tab-btn-rollover" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
           Tomorrow's Queue (<span id="badge-tomorrow-count">0</span>)
         </button>
-        <button onclick="switchTab('backtest')" id="tab-btn-backtest" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+        <button onclick="switchTab('backtest')" id="tab-btn-backtest" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
           Backtest Lab
         </button>
-        <button onclick="switchTab('ledger')" id="tab-btn-ledger" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+        <button onclick="switchTab('ledger')" id="tab-btn-ledger" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
           Ledger (<span id="badge-pending-count">0</span>)
         </button>
       </nav>
@@ -176,15 +174,15 @@
   </header>
 
   <!-- MAIN CONTENT CONTAINER -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
 
     <!-- =================================================================== -->
     <!-- VIEW 0: BET NOW — TODAY'S LIVE FIXTURES & BEST PICK PER GAME        -->
     <!-- =================================================================== -->
-    <section id="view-betnow" class="space-y-5">
+    <section id="view-betnow" class="space-y-4">
       <!-- Top Action Banner -->
-      <div class="bg-gradient-to-r from-emerald-950/90 via-slate-900 to-cyan-950/90 border border-emerald-500/40 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-xl shadow-emerald-950/20">
-        <div>
+      <div class="bg-gradient-to-r from-emerald-950/90 via-slate-900 to-cyan-950/90 border border-emerald-500/40 rounded-2xl p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 shadow-xl shadow-emerald-950/20">
+        <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
               <span class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span>
@@ -192,30 +190,30 @@
             </span>
             <span id="betnow-summary-pill" class="text-xs font-mono text-cyan-300">Loading real fixtures...</span>
           </div>
-          <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">Bet Now — Today's Real Live Fixtures &amp; Best Picks</h2>
+          <h2 class="text-lg sm:text-xl font-extrabold text-white mt-1.5">Bet Now — Today's Real Live Fixtures &amp; Best Picks</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            Pulls real-time matches, live scores, and market odds. Adjust the <strong class="text-emerald-300">Confidence Gate</strong> below to inspect strict &ge;90% locks or browse all today's games.
+            Pulls real-time matches, live scores, and market odds. Adjust the <strong class="text-emerald-300">Confidence Gate</strong> to inspect strict &ge;90% locks or browse all matches.
           </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
           <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-1.5">
-            <label for="betnow-gate-select" class="text-[10px] uppercase text-slate-400 block">Confidence Gate</label>
-            <select id="betnow-gate-select" onchange="onConfidenceGateChange()" class="bg-transparent text-xs sm:text-sm font-mono font-extrabold text-emerald-400 focus:outline-none cursor-pointer">
+            <label for="betnow-gate-select" class="text-[10px] uppercase text-slate-400 block whitespace-nowrap">Confidence Gate</label>
+            <select id="betnow-gate-select" onchange="onConfidenceGateChange()" class="bg-transparent text-xs font-mono font-extrabold text-emerald-400 focus:outline-none cursor-pointer">
               <option value="90" class="bg-slate-900">&ge; 90% Strict Locks</option>
               <option value="80" class="bg-slate-900">&ge; 80% High Prob</option>
               <option value="65" class="bg-slate-900">&ge; 65% Value</option>
               <option value="0" class="bg-slate-900">All Live Matches (0%+)</option>
             </select>
           </div>
-          <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3.5 py-2 text-right">
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-1.5 text-right whitespace-nowrap">
             <span class="text-[10px] uppercase text-slate-400 block">Avg Confidence</span>
-            <span id="betnow-avg-conf" class="text-sm sm:text-base font-mono font-extrabold text-cyan-300">--% AI</span>
+            <span id="betnow-avg-conf" class="text-sm font-mono font-extrabold text-cyan-300">--% AI</span>
           </div>
-          <button onclick="copyFootballComSlip()" class="px-3.5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-500/40 font-extrabold text-xs sm:text-sm transition">
+          <button onclick="copyFootballComSlip()" class="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-500/40 font-extrabold text-xs transition whitespace-nowrap">
             📋 Copy Slip
           </button>
-          <button onclick="executeAllReadyBets()" class="px-4 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs sm:text-sm transition shadow-lg shadow-emerald-500/20">
+          <button onclick="executeAllReadyBets()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs transition shadow-lg shadow-emerald-500/20 whitespace-nowrap">
             ⚡ Log All Picks
           </button>
         </div>
@@ -223,7 +221,7 @@
 
       <!-- Live Feed Status Bar -->
       <div class="bg-slate-900/95 border border-cyan-500/30 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono text-[10px] font-bold uppercase">
               📡 Live Global Fixtures Synced
@@ -235,28 +233,28 @@
           </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
-          <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs font-mono shrink-0">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 whitespace-nowrap">
             <span class="text-[10px] text-slate-400 block">Odds Provider</span>
             <strong id="fb-odds-provider" class="text-cyan-300">Live Market Feed</strong>
           </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 whitespace-nowrap">
             <span class="text-[10px] text-slate-400 block">Sync Latency</span>
             <strong id="fb-feed-status-pill" class="text-emerald-400">-- ms</strong>
           </div>
-          <button onclick="forceFootballComFeedSync()" class="px-3.5 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-bold transition">
+          <button onclick="forceFootballComFeedSync()" class="px-3.5 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-bold transition whitespace-nowrap">
             🔄 Sync Live Feed
           </button>
         </div>
       </div>
 
       <!-- Day Tabs & Filter Strip -->
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
         <div id="betnow-day-tabs" class="flex flex-wrap items-center gap-1.5"></div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <input type="text" id="betnow-search" oninput="renderBetNowSection()" placeholder="Search team or league..." class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-44">
-          <button onclick="setBetNowFilter('ALL')" data-bn-filter="ALL" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <input type="text" id="betnow-search" oninput="renderBetNowSection()" placeholder="Search team or league..." class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-44">
+          <button onclick="setBetNowFilter('ALL')" data-bn-filter="ALL" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition whitespace-nowrap">
             All Matches
           </button>
           <button onclick="setBetNowFilter('LIVE_NOW')" data-bn-filter="LIVE_NOW" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition">

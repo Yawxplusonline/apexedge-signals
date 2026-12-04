@@ -268,9 +268,13 @@ function switchTab(tabId) {
     const btn = document.getElementById(`tab-btn-${t}`);
     if (view) view.classList.toggle('hidden', t !== tabId);
     if (btn) {
-      btn.className = t === tabId
-        ? 'tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow-md shadow-emerald-500/20'
-        : 'tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800';
+      if (t === tabId) {
+        btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow-md shadow-emerald-500/20';
+      } else if (t === 'arb') {
+        btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-emerald-300 hover:text-white border border-emerald-500/30';
+      } else {
+        btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800';
+      }
     }
   });
   if (tabId === 'inplay' && !selectedInPlayEventId) {
