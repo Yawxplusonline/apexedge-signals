@@ -774,13 +774,21 @@ function renderArbitrageScanner() {
   const grid = document.getElementById('arb-cards-grid');
   if (!grid) return;
   const bankrollRef = parseFloat(document.getElementById('arb-total-stake')?.value || '200');
+  const oddsProfile = document.getElementById('arb-odds-profile')?.value || 'ALL';
 
-  if (state.arbs.length === 0) {
-    grid.innerHTML = `<div class="col-span-full bg-slate-950 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">Scanning cross-bookmaker odds across live matches...</div>`;
+  let list = state.arbs;
+  if (oddsProfile === 'BIG') {
+    list = list.filter(t => t.bestOdds >= 2.0);
+  } else if (oddsProfile === 'MID') {
+    list = list.filter(t => t.bestOdds >= 1.5 && t.bestOdds < 2.0);
+  }
+
+  if (list.length === 0) {
+    grid.innerHTML = `<div class="col-span-full bg-slate-950 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">No cross-bookmaker tips match the selected odds range (${oddsProfile}). Switch to "All Value Odds" to view all profitable matches.</div>`;
     return;
   }
 
-  grid.innerHTML = state.arbs.map(tip => {
+  grid.innerHTML = list.map(tip => {
     const isLogged = state.ledger.some(b => b.match === tip.match);
     const kellyStake = Math.max(5, Number((bankrollRef * (tip.quarterKellyPct / 100)).toFixed(2)));
     const expectedProfit = Number((kellyStake * (tip.evPct / 100)).toFixed(2));

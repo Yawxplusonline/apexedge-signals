@@ -419,14 +419,18 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
   const p1X = Math.min(0.975, pH + pD);
   const pX2 = Math.min(0.975, pA + pD);
 
-  // Football.com retail odds (lagging/soft pricing when market moves)
-  const fbCushion = fixture.isSteam ? 1.055 : 1.038;
-  const fb1 = multiBookOdds?.soft?.home || Number(Math.max(1.10, (1 / pH) * fbCushion).toFixed(2));
-  const fb2 = multiBookOdds?.soft?.away || Number(Math.max(1.10, (1 / pA) * fbCushion).toFixed(2));
-  const fb1X = Number(Math.max(1.08, (1 / p1X) * fbCushion).toFixed(2));
-  const fbX2 = Number(Math.max(1.08, (1 / pX2) * fbCushion).toFixed(2));
-  const fbO25 = multiBookOdds?.soft?.over25 || Number(Math.max(1.15, (1 / pO25) * fbCushion).toFixed(2));
-  const fbU25 = multiBookOdds?.soft?.under25 || Number(Math.max(1.15, (1 / pU25) * fbCushion).toFixed(2));
+  // Football.com retail odds: double-chance micro-favorites are tightly compressed (~1.5% margin),
+  // whereas 1X2 & Over/Under 2.5 carry wider soft-book discrepancy (4-7%)
+  const softMainCushion = fixture.isSteam ? 1.065 : 1.048;
+  const softDcCushion = (p => (p > 0.82 ? 1.015 : (fixture.isSteam ? 1.05 : 1.038)));
+
+  const fb1 = multiBookOdds?.soft?.home || clampOdds((1 / pH) * (pH > 0.82 ? 1.015 : softMainCushion));
+  const fbX = multiBookOdds?.soft?.draw || clampOdds((1 / pD) * softMainCushion);
+  const fb2 = multiBookOdds?.soft?.away || clampOdds((1 / pA) * (pA > 0.82 ? 1.015 : softMainCushion));
+  const fb1X = clampOdds((1 / p1X) * softDcCushion(p1X));
+  const fbX2 = clampOdds((1 / pX2) * softDcCushion(pX2));
+  const fbO25 = multiBookOdds?.soft?.over25 || clampOdds((1 / pO25) * softMainCushion);
+  const fbU25 = multiBookOdds?.soft?.under25 || clampOdds((1 / pU25) * softMainCushion);
 
   const dkProb1X = Math.min(0.975, dkProbs1X2[0] + dkProbs1X2[1]);
   const dkProbX2 = Math.min(0.975, dkProbs1X2[2] + dkProbs1X2[1]);
@@ -439,10 +443,28 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
       books: { Pinnacle: pin1, Betfair: bf1, DraftKings: dk1, 'Football.com': fb1 }
     },
     {
+      pickCode: 'X',
+      label: 'Match Draw (X)',
+      trueProb: pD,
+      books: { Pinnacle: pinX, Betfair: bfX, DraftKings: dkX, 'Football.com': fbX }
+    },
+    {
       pickCode: '2',
       label: `${fixture.away} Win (2)`,
       trueProb: pA,
       books: { Pinnacle: pin2, Betfair: bf2, DraftKings: dk2, 'Football.com': fb2 }
+    },
+    {
+      pickCode: 'O2.5',
+      label: 'Over 2.5 Total Goals',
+      trueProb: pO25,
+      books: { Pinnacle: pinO25, Betfair: bfO25, DraftKings: dkO25, 'Football.com': fbO25 }
+    },
+    {
+      pickCode: 'U2.5',
+      label: 'Under 2.5 Total Goals',
+      trueProb: pU25,
+      books: { Pinnacle: pinU25, Betfair: bfU25, DraftKings: dkU25, 'Football.com': fbU25 }
     },
     {
       pickCode: '1X',
@@ -465,22 +487,11 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
         DraftKings: clampOdds((1 / dkProbX2) * 0.96),
         'Football.com': fbX2
       }
-    },
-    {
-      pickCode: 'O2.5',
-      label: 'Over 2.5 Total Goals',
-      trueProb: pO25,
-      books: { Pinnacle: pinO25, Betfair: bfO25, DraftKings: dkO25, 'Football.com': fbO25 }
-    },
-    {
-      pickCode: 'U2.5',
-      label: 'Under 2.5 Total Goals',
-      trueProb: pU25,
-      books: { Pinnacle: pinU25, Betfair: bfU25, DraftKings: dkU25, 'Football.com': fbU25 }
     }
   ];
 
-  // Evaluate each candidate outcome across all bookmakers and pick the single most profitable + high-probability tip
+  // Evaluate each candidate outcome across all bookmakers and pick the single highest-EV profitable tip
+  // Supports big odds up to ~4.00 (trueProb >= 0.25) and prioritizes genuine value odds (>= 1.50) over tiny 1.08 lines
   const scored = outcomes.map(item => {
     const entries = Object.entries(item.books);
     entries.sort((a, b) => b[1] - a[1]);
@@ -490,9 +501,9 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
     const b = bestOdds - 1;
     const kellyFull = b > 0 ? Math.max(0, (b * item.trueProb - (1 - item.trueProb)) / b) : 0;
     const quarterKellyPct = Number((kellyFull * 25).toFixed(2));
-    // Composite quality score: balances true win probability (>=55%), positive EV (<=22% realistic bound)
-    const compositeScore = (evPct > 0 && evPct <= 22 && item.trueProb >= 0.55)
-      ? (evPct * 1.4 + item.trueProb * 45)
+    const oddsBonus = bestOdds >= 2.0 ? 8 : (bestOdds >= 1.50 ? 5 : -10);
+    const compositeScore = (evPct > 1.5 && evPct <= 22 && item.trueProb >= 0.25 && bestOdds >= 1.30)
+      ? (evPct * 2.5 + quarterKellyPct * 1.2 + oddsBonus)
       : -999;
 
     return {
@@ -507,7 +518,7 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
       books: item.books,
       compositeScore
     };
-  }).filter(x => x.evPct > 0 && x.evPct <= 22 && x.trueProb >= 0.55);
+  }).filter(x => x.compositeScore > 0);
 
   if (scored.length === 0) return null;
   scored.sort((a, b) => b.compositeScore - a.compositeScore);

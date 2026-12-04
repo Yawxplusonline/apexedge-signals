@@ -336,9 +336,14 @@
             <p class="text-xs text-slate-400">Calculates Pinnacle, Betfair Exchange, DraftKings &amp; Football.com odds against each other using Power De-Vigging + Dixon-Coles to output strictly 1 profitable tip per match.</p>
           </div>
 
-          <div class="flex items-center gap-2 shrink-0">
-            <label class="text-xs text-slate-400">Bankroll Reference ($):</label>
-            <input type="number" id="arb-total-stake" value="200" min="20" step="10" oninput="renderArbitrageScanner()" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 font-mono text-xs text-emerald-300 focus:outline-none focus:border-emerald-500">
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <select id="arb-odds-profile" onchange="renderArbitrageScanner()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 font-mono text-xs text-cyan-300 focus:outline-none focus:border-emerald-500">
+              <option value="ALL">All Value Odds (1.30–4.00)</option>
+              <option value="BIG">🔥 Big Odds Only (2.00+)</option>
+              <option value="MID">Mid Odds (1.50–1.99)</option>
+            </select>
+            <label class="text-xs text-slate-400">Bankroll ($):</label>
+            <input type="number" id="arb-total-stake" value="200" min="20" step="10" oninput="renderArbitrageScanner()" class="w-20 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 font-mono text-xs text-emerald-300 focus:outline-none focus:border-emerald-500">
           </div>
         </div>
 
