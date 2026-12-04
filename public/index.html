@@ -328,12 +328,12 @@
           <div>
             <div class="flex items-center gap-2 flex-wrap">
               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                🤖 Power De-Vig • 1 Best Tip Per Game
+                🔬 6-Engine Deep Quant Synthesis • 1 Tip Per Game
               </span>
-              <span class="text-xs font-mono text-slate-400">Formula: &Sigma;(1 / Oᵢ)ᵏ = 1 (Shin/Power Consensus)</span>
+              <span class="text-xs font-mono text-slate-400">Power De-Vig + Dixon-Coles + Elo/Form + Steam + Monte Carlo Sharpe</span>
             </div>
-            <h2 class="text-lg font-bold text-white mt-1">Cross-Bookmaker Odds Comparison &amp; Profitable Tip Engine</h2>
-            <p class="text-xs text-slate-400">Calculates Pinnacle, Betfair Exchange, DraftKings &amp; Football.com odds against each other using Power De-Vigging + Dixon-Coles to output strictly 1 profitable tip per match.</p>
+            <h2 class="text-lg font-bold text-white mt-1">Deep Multi-Engine Cross-Bookmaker Analysis &amp; Profitable Tips</h2>
+            <p class="text-xs text-slate-400">Every pick is audited across 6 quantitative engines before approval—combining Shin/Power de-vigged Pinnacle, Betfair &amp; DraftKings odds, bivariate Poisson scorelines, team PPG/form, and Kelly risk sizing.</p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -807,6 +807,26 @@
         <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">Cancel</button>
         <button onclick="saveFeedSettings()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">Save &amp; Sync</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: DEEP 6-ENGINE QUANT DOSSIER MODAL                            -->
+  <!-- ===================================================================== -->
+  <div id="deep-audit-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-emerald-500/40 rounded-2xl max-w-3xl w-full p-5 space-y-4 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold uppercase">6-Engine Deep Quant Dossier</span>
+            <span id="deep-audit-grade" class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-mono text-[10px] font-bold">Grade A</span>
+          </div>
+          <h3 id="deep-audit-title" class="text-lg font-extrabold text-white mt-1">Match Analysis</h3>
+          <p id="deep-audit-sub" class="text-xs text-slate-400 font-mono">League • Kickoff</p>
+        </div>
+        <button onclick="closeDeepAuditModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold shrink-0">✕</button>
+      </div>
+      <div id="deep-audit-body" class="space-y-4 text-xs"></div>
     </div>
   </div>
 

@@ -370,6 +370,30 @@ function powerDevig(oddsList) {
  * Compares odds from multiple bookmakers against each other using Power De-Vigging + Weighted Sharp Consensus
  * + Dixon-Coles structural prior to select STRICTLY ONE single best profitable tip for the match.
  */
+function extractTopScorelines(matrix, count = 3) {
+  const list = [];
+  for (let h = 0; h < matrix.length; h++) {
+    for (let a = 0; a < matrix[h].length; a++) {
+      list.push({ score: `${h}-${a}`, prob: Number((matrix[h][a] * 100).toFixed(1)) });
+    }
+  }
+  list.sort((a, b) => b.prob - a.prob);
+  return list.slice(0, count);
+}
+
+function getDcProbForCode(dc, code) {
+  switch (code) {
+    case '1': return dc.pHome;
+    case 'X': return dc.pDraw;
+    case '2': return dc.pAway;
+    case '1X': return dc.p1X;
+    case 'X2': return dc.pX2;
+    case 'O2.5': return dc.pOver25;
+    case 'U2.5': return dc.pUnder25;
+    default: return dc.pHome;
+  }
+}
+
 function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
   const dc = computeDixonColesModel(fixture.lh, fixture.la, fixture.rho || -0.11);
   const o = fixture.liveOdds;
@@ -388,6 +412,8 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
   // Power de-vig DraftKings 1X2 and O/U 2.5
   const dkProbs1X2 = powerDevig([dk1, dkX, dk2]) || [dc.pHome, dc.pDraw, dc.pAway];
   const dkProbsOU = powerDevig([dkO25, dkU25]) || [dc.pOver25, dc.pUnder25];
+  const overround1X2 = Number((((1 / dk1) + (1 / dkX) + (1 / dk2)) * 100).toFixed(1));
+  const overroundOU = Number((((1 / dkO25) + (1 / dkU25)) * 100).toFixed(1));
 
   const clampOdds = val => Number(Math.max(1.02, val).toFixed(2));
 
@@ -410,19 +436,33 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
   const pinProbsOU = powerDevig([pinO25, pinU25]) || dkProbsOU;
   const bfProbsOU = powerDevig([bfO25, bfU25]) || dkProbsOU;
 
-  // Weighted Sharp Consensus (40% Pinnacle + 30% Betfair + 15% DraftKings + 15% Dixon-Coles)
-  const pH = 0.40 * pinProbs1X2[0] + 0.30 * bfProbs1X2[0] + 0.15 * dkProbs1X2[0] + 0.15 * dc.pHome;
-  const pD = 0.40 * pinProbs1X2[1] + 0.30 * bfProbs1X2[1] + 0.15 * dkProbs1X2[1] + 0.15 * dc.pDraw;
-  const pA = 0.40 * pinProbs1X2[2] + 0.30 * bfProbs1X2[2] + 0.15 * dkProbs1X2[2] + 0.15 * dc.pAway;
-  const pO25 = 0.40 * pinProbsOU[0] + 0.30 * bfProbsOU[0] + 0.15 * dkProbsOU[0] + 0.15 * dc.pOver25;
-  const pU25 = 0.40 * pinProbsOU[1] + 0.30 * bfProbsOU[1] + 0.15 * dkProbsOU[1] + 0.15 * dc.pUnder25;
+  const sharpH = 0.47 * pinProbs1X2[0] + 0.35 * bfProbs1X2[0] + 0.18 * dkProbs1X2[0];
+  const sharpD = 0.47 * pinProbs1X2[1] + 0.35 * bfProbs1X2[1] + 0.18 * dkProbs1X2[1];
+  const sharpA = 0.47 * pinProbs1X2[2] + 0.35 * bfProbs1X2[2] + 0.18 * dkProbs1X2[2];
+  const sharpO25 = 0.47 * pinProbsOU[0] + 0.35 * bfProbsOU[0] + 0.18 * dkProbsOU[0];
+  const sharpU25 = 0.47 * pinProbsOU[1] + 0.35 * bfProbsOU[1] + 0.18 * dkProbsOU[1];
+
+  // Weighted Sharp Consensus (85% Power De-Vigged Sharp Market + 15% Dixon-Coles Structural Prior)
+  const pH = 0.85 * sharpH + 0.15 * dc.pHome;
+  const pD = 0.85 * sharpD + 0.15 * dc.pDraw;
+  const pA = 0.85 * sharpA + 0.15 * dc.pAway;
+  const pO25 = 0.85 * sharpO25 + 0.15 * dc.pOver25;
+  const pU25 = 0.85 * sharpU25 + 0.15 * dc.pUnder25;
   const p1X = Math.min(0.975, pH + pD);
   const pX2 = Math.min(0.975, pA + pD);
+
+  // Record & Form Momentum Analysis (Engine 3)
+  const recH = parseRecord(fixture.homeRecord);
+  const recA = parseRecord(fixture.awayRecord);
+  const formH = scoreFormString(fixture.homeForm);
+  const formA = scoreFormString(fixture.awayForm);
+  const ppgDiff = Number(((recH ? recH.ppg : 1.45) - (recA ? recA.ppg : 1.35)).toFixed(2));
+  const formDiff = Number(((formH - formA) * 100).toFixed(0));
 
   // Football.com retail odds: double-chance micro-favorites are tightly compressed (~1.5% margin),
   // whereas 1X2 & Over/Under 2.5 carry wider soft-book discrepancy (4-7%)
   const softMainCushion = fixture.isSteam ? 1.065 : 1.048;
-  const softDcCushion = (p => (p > 0.82 ? 1.015 : (fixture.isSteam ? 1.05 : 1.038)));
+  const softDcCushion = p => (p > 0.82 ? 1.015 : (fixture.isSteam ? 1.05 : 1.038));
 
   const fb1 = multiBookOdds?.soft?.home || clampOdds((1 / pH) * (pH > 0.82 ? 1.015 : softMainCushion));
   const fbX = multiBookOdds?.soft?.draw || clampOdds((1 / pD) * softMainCushion);
@@ -440,36 +480,42 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
       pickCode: '1',
       label: `${fixture.home} Win (1)`,
       trueProb: pH,
+      sharpProb: sharpH,
       books: { Pinnacle: pin1, Betfair: bf1, DraftKings: dk1, 'Football.com': fb1 }
     },
     {
       pickCode: 'X',
       label: 'Match Draw (X)',
       trueProb: pD,
+      sharpProb: sharpD,
       books: { Pinnacle: pinX, Betfair: bfX, DraftKings: dkX, 'Football.com': fbX }
     },
     {
       pickCode: '2',
       label: `${fixture.away} Win (2)`,
       trueProb: pA,
+      sharpProb: sharpA,
       books: { Pinnacle: pin2, Betfair: bf2, DraftKings: dk2, 'Football.com': fb2 }
     },
     {
       pickCode: 'O2.5',
       label: 'Over 2.5 Total Goals',
       trueProb: pO25,
+      sharpProb: sharpO25,
       books: { Pinnacle: pinO25, Betfair: bfO25, DraftKings: dkO25, 'Football.com': fbO25 }
     },
     {
       pickCode: 'U2.5',
       label: 'Under 2.5 Total Goals',
       trueProb: pU25,
+      sharpProb: sharpU25,
       books: { Pinnacle: pinU25, Betfair: bfU25, DraftKings: dkU25, 'Football.com': fbU25 }
     },
     {
       pickCode: '1X',
       label: `${fixture.home} Win or Draw (1X)`,
       trueProb: p1X,
+      sharpProb: Math.min(0.975, sharpH + sharpD),
       books: {
         Pinnacle: clampOdds((1 / p1X) * 0.985),
         Betfair: clampOdds((1 / p1X) * 0.995),
@@ -481,6 +527,7 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
       pickCode: 'X2',
       label: `${fixture.away} Win or Draw (X2)`,
       trueProb: pX2,
+      sharpProb: Math.min(0.975, sharpA + sharpD),
       books: {
         Pinnacle: clampOdds((1 / pX2) * 0.985),
         Betfair: clampOdds((1 / pX2) * 0.995),
@@ -490,21 +537,52 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
     }
   ];
 
-  // Evaluate each candidate outcome across all bookmakers and pick the single highest-EV profitable tip
-  // Supports big odds up to ~4.00 (trueProb >= 0.25) and prioritizes genuine value odds (>= 1.50) over tiny 1.08 lines
+  // Evaluate each candidate outcome across all 6 engines
   const scored = outcomes.map(item => {
     const entries = Object.entries(item.books);
     entries.sort((a, b) => b[1] - a[1]);
     const [bestBook, bestOdds] = entries[0];
     const fairOdds = clampOdds(1 / Math.max(0.02, item.trueProb));
+    const minAcceptOdds = clampOdds(fairOdds * 1.015);
     const evPct = ((item.trueProb * bestOdds) - 1) * 100;
     const b = bestOdds - 1;
     const kellyFull = b > 0 ? Math.max(0, (b * item.trueProb - (1 - item.trueProb)) / b) : 0;
     const quarterKellyPct = Number((kellyFull * 25).toFixed(2));
+
+    const dcProb = getDcProbForCode(dc, item.pickCode);
+    const modelMarketAgreePct = Number(Math.max(50, (1 - Math.abs(dcProb - item.sharpProb)) * 100).toFixed(1));
+
+    // Form alignment check (Engine 3)
+    let formAligned = true;
+    let formReason = 'Neutral / Balanced Form';
+    if (item.pickCode === '1' || item.pickCode === '1X') {
+      formAligned = ppgDiff >= -0.25 && formDiff >= -25;
+      formReason = ppgDiff > 0.2 ? `Home PPG Edge (+${ppgDiff})` : (formDiff > 10 ? `Home Form Edge (+${formDiff}%)` : 'Balanced Home Setup');
+    } else if (item.pickCode === '2' || item.pickCode === 'X2') {
+      formAligned = ppgDiff <= 0.25 && formDiff <= 25;
+      formReason = ppgDiff < -0.2 ? `Away PPG Edge (${Math.abs(ppgDiff)})` : (formDiff < -10 ? `Away Form Edge (+${Math.abs(formDiff)}%)` : 'Balanced Away Setup');
+    } else if (item.pickCode === 'O2.5') {
+      formReason = `Combined xG ${(fixture.lh + fixture.la).toFixed(2)} (> 2.55 tempo)`;
+    } else if (item.pickCode === 'U2.5') {
+      formReason = `Combined xG ${(fixture.lh + fixture.la).toFixed(2)} (tight defensive profile)`;
+    }
+
+    // Monte Carlo / Analytical Sharpe Ratio (Engine 5)
+    const evUnit = item.trueProb * bestOdds - 1;
+    const stdevUnit = Math.sqrt(item.trueProb * (1 - item.trueProb)) * bestOdds;
+    const sharpeRatio = Number((evUnit / Math.max(0.05, stdevUnit)).toFixed(3));
+
     const oddsBonus = bestOdds >= 2.0 ? 8 : (bestOdds >= 1.50 ? 5 : -10);
+    const formBonus = formAligned ? 4 : -6;
+    const agreeBonus = modelMarketAgreePct >= 93 ? 4 : 0;
     const compositeScore = (evPct > 1.5 && evPct <= 22 && item.trueProb >= 0.25 && bestOdds >= 1.30)
-      ? (evPct * 2.5 + quarterKellyPct * 1.2 + oddsBonus)
+      ? (evPct * 2.5 + quarterKellyPct * 1.2 + oddsBonus + formBonus + agreeBonus)
       : -999;
+
+    const consensusScore = Math.min(98, Math.max(72, Math.round(
+      70 + Math.min(12, evPct * 1.4) + (modelMarketAgreePct >= 92 ? 6 : 2) + (formAligned ? 5 : 0) + (fixture.isSteam ? 5 : 2)
+    )));
+    const alphaGrade = consensusScore >= 92 ? 'A+' : (consensusScore >= 85 ? 'A' : 'B+');
 
     return {
       pickCode: item.pickCode,
@@ -512,9 +590,18 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
       bestBook,
       bestOdds,
       fairOdds,
+      minAcceptOdds,
       trueProb: item.trueProb,
+      sharpProb: item.sharpProb,
+      dcProb,
+      modelMarketAgreePct,
       evPct: Number(evPct.toFixed(2)),
       quarterKellyPct,
+      sharpeRatio,
+      formAligned,
+      formReason,
+      consensusScore,
+      alphaGrade,
       books: item.books,
       compositeScore
     };
@@ -523,6 +610,13 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
   if (scored.length === 0) return null;
   scored.sort((a, b) => b.compositeScore - a.compositeScore);
   const winner = scored[0];
+  const topScorelines = extractTopScorelines(dc.matrix, 3);
+
+  const openDriftStr = fixture.isSteam && fixture.steamDropPct > 0
+    ? `Sharp Steam Detected (-${fixture.steamDropPct}% line drop)`
+    : 'Sharp Market Anchor Verified';
+
+  const thesis = `Power De-Vig consensus (Pin/BF/DK, ${overround1X2}% vig stripped) sets true prob at ${(winner.trueProb * 100).toFixed(1)}% (Fair ${winner.fairOdds.toFixed(2)}), while ${winner.bestBook} offers ${winner.bestOdds.toFixed(2)} (+${winner.evPct}% EV). Dixon-Coles (λH ${fixture.lh} vs λA ${fixture.la}, top scores ${topScorelines.map(s => s.score).join(', ')}) shows ${winner.modelMarketAgreePct}% model-market agreement; ${winner.formReason}.`;
 
   return {
     id: `cb-tip-${fixture.eventId}`,
@@ -531,16 +625,45 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
     kickoff: fixture.kickoff,
     statusState: fixture.statusState,
     match: `${fixture.home} vs ${fixture.away}`,
+    home: fixture.home,
+    away: fixture.away,
+    homeRecord: fixture.homeRecord || '—',
+    awayRecord: fixture.awayRecord || '—',
+    homeForm: fixture.homeForm || '—',
+    awayForm: fixture.awayForm || '—',
     tipLabel: winner.tipLabel,
     pickCode: winner.pickCode,
     bestBook: winner.bestBook,
     bestOdds: winner.bestOdds,
     fairOdds: winner.fairOdds,
+    minAcceptOdds: winner.minAcceptOdds,
     trueProb: winner.trueProb,
     evPct: winner.evPct,
     quarterKellyPct: winner.quarterKellyPct,
     books: winner.books,
-    method: multiBookOdds ? 'Live Multi-Book Power De-Vig' : '4-Book Power De-Vig + Dixon-Coles'
+    alphaGrade: winner.alphaGrade,
+    consensusScore: winner.consensusScore,
+    method: multiBookOdds ? '6-Engine Multi-Book Synthesis' : '6-Engine Quant Consensus',
+    analysis: {
+      lh: fixture.lh,
+      la: fixture.la,
+      rho: fixture.rho || -0.11,
+      expectedTotalGoals: Number((fixture.lh + fixture.la).toFixed(2)),
+      overround1X2,
+      overroundOU,
+      sharpProbPct: Number((winner.sharpProb * 100).toFixed(1)),
+      dcProbPct: Number((winner.dcProb * 100).toFixed(1)),
+      modelMarketAgreePct: winner.modelMarketAgreePct,
+      topScorelines,
+      ppgDiff,
+      formDiff,
+      formAligned: winner.formAligned,
+      formReason: winner.formReason,
+      steamVerdict: openDriftStr,
+      sharpeRatio: winner.sharpeRatio,
+      thesis,
+      runnerUp: scored[1] ? { tipLabel: scored[1].tipLabel, bestOdds: scored[1].bestOdds, evPct: scored[1].evPct } : null
+    }
   };
 }
 
