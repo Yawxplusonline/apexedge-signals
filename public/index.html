@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApexEdge Signals — Quant Football Mission Machine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #020617;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+    .animate-live-dot {
+      animation: pulseDot 1.6s infinite ease-in-out;
+    }
+
+    @keyframes tickGreen {
+      0% { background-color: rgba(16, 185, 129, 0.35); }
+      100% { background-color: transparent; }
+    }
+    @keyframes tickAmber {
+      0% { background-color: rgba(245, 158, 11, 0.35); }
+      100% { background-color: transparent; }
+    }
+    .flash-up { animation: tickGreen 0.8s ease-out; }
+    .flash-down { animation: tickAmber 0.8s ease-out; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500 selection:text-slate-950">
+
+  <!-- MISSION CONTROL STATUS BAR -->
+  <div class="bg-slate-900/95 border-b border-emerald-500/25 px-3 sm:px-6 py-2">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+      <div class="flex items-center gap-3 flex-wrap">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold">
+          <span id="daemon-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span>
+          <span id="daemon-status-label">LIVE FEED DAEMON: ACTIVE (15s)</span>
+        </span>
+        <span class="text-slate-400">UTC: <strong id="mission-utc-clock" class="text-cyan-300">--:--:--</strong></span>
+        <span class="hidden md:inline text-slate-500">|</span>
+        <span class="hidden md:inline text-slate-400">Next Refresh: <strong id="next-scan-countdown" class="text-emerald-300">15.0s</strong></span>
+        <span class="hidden lg:inline text-slate-500">|</span>
+        <span id="feed-source-badge" class="hidden lg:inline-flex items-center gap-1 text-cyan-300">
+          📡 ESPN Live Scoreboard + Odds
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button onclick="openSettingsModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 transition font-semibold">
+          🔌 Feed Settings
+        </button>
+        <button onclick="toggleDaemonPause()" id="btn-daemon-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition font-semibold">
+          ⏸ Pause Daemon
+        </button>
+        <button onclick="toggleAutopilot()" id="btn-autopilot-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition font-semibold">
+          🤖 Auto-Log: OFF
+        </button>
+        <button onclick="toggleAudioAlerts()" id="btn-audio-toggle" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition font-semibold" title="Enable Tone.js sound alerts">
+          🔇 Sound: OFF
+        </button>
+      </div>
+    </div>
+
+    <!-- Live Telemetry Ticker -->
+    <div class="max-w-7xl mx-auto mt-1.5 pt-1.5 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 overflow-hidden">
+      <div class="flex items-center gap-2 truncate">
+        <span class="text-cyan-400 font-bold shrink-0">[LIVE-SYNC]</span>
+        <span id="telemetry-stream-line" class="truncate text-emerald-300">Connecting to live football fixtures &amp; real-time market odds feed...</span>
+      </div>
+      <span id="auto-cycle-counter" class="text-[10px] text-cyan-300 shrink-0 hidden sm:inline">Syncs: 0 | Live Matches: 0</span>
+    </div>
+  </div>
+
+  <!-- TOP HEADER & KPI STRIP -->
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow-lg shadow-emerald-500/20">
+              AE
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">ApexEdge Signals</h1>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  Live Fixtures &amp; Odds • v12.0
+                </span>
+              </div>
+              <p class="text-xs text-slate-400">Real-Time Global Football Fixtures • Market-Calibrated Dixon-Coles • Football.com Edge Tracker</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+            <div class="text-[10px] font-medium uppercase tracking-wider text-slate-400">Ledger Yield</div>
+            <div id="kpi-roi" class="text-sm sm:text-base font-mono font-bold text-emerald-400 mt-0.5">0.0%</div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+            <div class="text-[10px] font-medium uppercase tracking-wider text-slate-400">Hit Rate</div>
+            <div id="kpi-hitrate" class="text-sm sm:text-base font-mono font-bold text-cyan-400 mt-0.5">0.0% (0W-0L)</div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+            <div class="text-[10px] font-medium uppercase tracking-wider text-slate-400">Avg CLV</div>
+            <div id="kpi-clv" class="text-sm sm:text-base font-mono font-bold text-amber-400 mt-0.5">+0.0%</div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+            <div class="text-[10px] font-medium uppercase tracking-wider text-slate-400">Live Slate</div>
+            <div id="kpi-feed-status" class="text-sm sm:text-base font-mono font-bold text-emerald-400 mt-0.5">SYNCING...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary Navigation Tabs -->
+      <nav class="mt-3.5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" aria-label="Main Navigation">
+        <button onclick="switchTab('betnow')" id="tab-btn-betnow" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow-md shadow-emerald-500/20">
+          ⚡ Bet Now (<span id="badge-betnow-count">0</span>)
+        </button>
+        <button onclick="switchTab('signals')" id="tab-btn-signals" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+          Live +EV &amp; Steam (<span id="badge-live-count">0</span>)
+        </button>
+        <button onclick="switchTab('arb')" id="tab-btn-arb" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-emerald-300 hover:text-white border border-emerald-500/30">
+          🔒 Zero-Loss Surebets (<span id="badge-arb-count">0</span>)
+        </button>
+        <button onclick="switchTab('inplay')" id="tab-btn-inplay" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+          🔴 In-Play Live (<span id="badge-inplay-count">0</span>)
+        </button>
+        <button onclick="switchTab('calibration')" id="tab-btn-calibration" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+          Elo &amp; Lineup Gatekeeper
+        </button>
+        <button onclick="switchTab('lab')" id="tab-btn-lab" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+          Dixon-Coles Lab
+        </button>
+        <button onclick="switchTab('rollover')" id="tab-btn-rollover" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+          Tomorrow's Queue (<span id="badge-tomorrow-count">0</span>)
+        </button>
+        <button onclick="switchTab('backtest')" id="tab-btn-backtest" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+          Backtest Lab
+        </button>
+        <button onclick="switchTab('ledger')" id="tab-btn-ledger" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slate-900 text-slate-300 hover:text-white border border-slate-800">
+          Ledger (<span id="badge-pending-count">0</span>)
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT CONTAINER -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- =================================================================== -->
+    <!-- VIEW 0: BET NOW — TODAY'S LIVE FIXTURES & BEST PICK PER GAME        -->
+    <!-- =================================================================== -->
+    <section id="view-betnow" class="space-y-5">
+      <!-- Top Action Banner -->
+      <div class="bg-gradient-to-r from-emerald-950/90 via-slate-900 to-cyan-950/90 border border-emerald-500/40 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-xl shadow-emerald-950/20">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span>
+              Live Market-Calibrated Picks
+            </span>
+            <span id="betnow-summary-pill" class="text-xs font-mono text-cyan-300">Loading real fixtures...</span>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">Bet Now — Today's Real Live Fixtures &amp; Best Picks</h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Pulls real-time matches, live scores, and market odds. Adjust the <strong class="text-emerald-300">Confidence Gate</strong> below to inspect strict &ge;90% locks or browse all today's games.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-1.5">
+            <label for="betnow-gate-select" class="text-[10px] uppercase text-slate-400 block">Confidence Gate</label>
+            <select id="betnow-gate-select" onchange="onConfidenceGateChange()" class="bg-transparent text-xs sm:text-sm font-mono font-extrabold text-emerald-400 focus:outline-none cursor-pointer">
+              <option value="90" class="bg-slate-900">&ge; 90% Strict Locks</option>
+              <option value="80" class="bg-slate-900">&ge; 80% High Prob</option>
+              <option value="65" class="bg-slate-900">&ge; 65% Value</option>
+              <option value="0" class="bg-slate-900">All Live Matches (0%+)</option>
+            </select>
+          </div>
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3.5 py-2 text-right">
+            <span class="text-[10px] uppercase text-slate-400 block">Avg Confidence</span>
+            <span id="betnow-avg-conf" class="text-sm sm:text-base font-mono font-extrabold text-cyan-300">--% AI</span>
+          </div>
+          <button onclick="copyFootballComSlip()" class="px-3.5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-500/40 font-extrabold text-xs sm:text-sm transition">
+            📋 Copy Slip
+          </button>
+          <button onclick="executeAllReadyBets()" class="px-4 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs sm:text-sm transition shadow-lg shadow-emerald-500/20">
+            ⚡ Log All Picks
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Feed Status Bar -->
+      <div class="bg-slate-900/95 border border-cyan-500/30 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono text-[10px] font-bold uppercase">
+              📡 Live Global Fixtures Synced
+            </span>
+            <span id="fb-mispricing-count" class="text-xs font-mono text-emerald-400 font-bold">Fetching today's schedule...</span>
+          </div>
+          <p class="text-xs text-slate-400">
+            Calibrates Dixon-Coles &lambda;<sub>H</sub>/&lambda;<sub>A</sub> from live market moneyline + over/under 2.5 odds and team W-D-L form, selecting the highest-probability market per match.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+            <span class="text-[10px] text-slate-400 block">Odds Provider</span>
+            <strong id="fb-odds-provider" class="text-cyan-300">Live Market Feed</strong>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+            <span class="text-[10px] text-slate-400 block">Sync Latency</span>
+            <strong id="fb-feed-status-pill" class="text-emerald-400">-- ms</strong>
+          </div>
+          <button onclick="forceFootballComFeedSync()" class="px-3.5 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-bold transition">
+            🔄 Sync Live Feed
+          </button>
+        </div>
+      </div>
+
+      <!-- Day Tabs & Filter Strip -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div id="betnow-day-tabs" class="flex flex-wrap items-center gap-1.5"></div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="text" id="betnow-search" oninput="renderBetNowSection()" placeholder="Search team or league..." class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-44">
+          <button onclick="setBetNowFilter('ALL')" data-bn-filter="ALL" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
+            All Matches
+          </button>
+          <button onclick="setBetNowFilter('LIVE_NOW')" data-bn-filter="LIVE_NOW" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition">
+            🔴 Live Now
+          </button>
+          <button onclick="setBetNowFilter('REAL_ODDS')" data-bn-filter="REAL_ODDS" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition">
+            Odds Backed
+          </button>
+          <button onclick="setBetNowFilter('STEAM_EDGE')" data-bn-filter="STEAM_EDGE" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition">
+            Sharp Steam
+          </button>
+        </div>
+      </div>
+
+      <!-- Ready-to-Bet Cards Grid -->
+      <div id="betnow-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Autonomous Execution Audit Feed -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span>
+            <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-emerald-300">Live Mission Decision &amp; Settlement Log</h3>
+          </div>
+          <span class="text-[10px] font-mono text-slate-400">Real Fixtures • Auto-Sync • Disk-Persisted Ledger</span>
+        </div>
+        <div id="mission-audit-log" class="bg-slate-950 border border-slate-800/90 rounded-xl p-3 max-h-40 overflow-y-auto space-y-1.5 font-mono text-[11px] text-slate-300"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1: LIVE +EV & STEAM SIGNALS                                    -->
+    <!-- =================================================================== -->
+    <section id="view-signals" class="hidden space-y-5">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="setSignalFilter('ALL')" data-filter="ALL" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
+            All Active Signals
+          </button>
+          <button onclick="setSignalFilter('HIGH_EV')" data-filter="HIGH_EV" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-950 text-slate-400 hover:text-white border border-slate-800 transition">
+            +EV &ge; 4.0%
+          </button>
+          <button onclick="setSignalFilter('STEAM')" data-filter="STEAM" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-950 text-slate-400 hover:text-white border border-slate-800 transition">
+            Sharp Drop / Steam
+          </button>
+          <button onclick="setSignalFilter('LIVE')" data-filter="LIVE" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-950 text-slate-400 hover:text-white border border-slate-800 transition">
+            Live In-Play
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="league-filter" onchange="renderSignals()" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+            <option value="ALL">All Live Leagues</option>
+          </select>
+
+          <button onclick="forceFootballComFeedSync()" class="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+            <span>⚡ Force Market Scan</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="signals-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1B: ZERO-LOSS CROSS-BOOKMAKER ARBITRAGE (SUREBETS)             -->
+    <!-- =================================================================== -->
+    <section id="view-arb" class="hidden space-y-5">
+      <div class="bg-slate-900/90 border border-emerald-500/35 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                Mathematical Zero-Loss Lock
+              </span>
+              <span class="text-xs font-mono text-slate-400">Formula: &Sigma;(1 / O_i) &lt; 1.000</span>
+            </div>
+            <h2 class="text-lg font-bold text-white mt-1">Cross-Bookmaker Arbitrage &amp; Surebet Scanner</h2>
+            <p class="text-xs text-slate-400">Locks guaranteed profit by splitting stakes across opposing lines. Add a free Odds API key in Feed Settings for live multi-bookmaker arbs.</p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label class="text-xs text-slate-400">Total Arb Allocation ($):</label>
+            <input type="number" id="arb-total-stake" value="200" min="20" step="10" oninput="renderArbitrageScanner()" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 font-mono text-xs text-emerald-300 focus:outline-none focus:border-emerald-500">
+          </div>
+        </div>
+
+        <div id="arb-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: LIVE IN-PLAY HEDGE & INTERVAL MOMENTUM ENGINE               -->
+    <!-- =================================================================== -->
+    <section id="view-inplay" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex-1 min-w-[220px]">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-live-dot"></span>
+                <span class="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold">Live Match Telemetry Feed</span>
+              </div>
+              <select id="inplay-match-select" onchange="selectInPlayMatch(this.value)" class="mt-1.5 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-emerald-500"></select>
+              <p id="live-match-subtitle" class="text-xs text-slate-400 mt-1">Continuous Markov Time-Decay Engine</p>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button onclick="refreshSelectedInPlayMatch()" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs hover:bg-emerald-400 transition">
+                🔄 Refresh Live Stats
+              </button>
+              <button onclick="toggleLiveSimulation()" id="btn-live-toggle" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold transition">
+                ⏸ Pause Auto
+              </button>
+            </div>
+          </div>
+
+          <!-- Live Scoreboard & Suspension Banner -->
+          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+            <div class="flex items-center justify-between">
+              <div class="text-center flex-1">
+                <div class="text-xs text-slate-400 font-semibold">HOME</div>
+                <div id="live-home-name" class="text-base sm:text-lg font-bold text-white mt-0.5">—</div>
+                <div id="live-home-red" class="text-[11px] font-mono text-rose-400 mt-1 hidden">🟥 Red Card</div>
+              </div>
+
+              <div class="text-center px-4">
+                <div id="live-clock-badge" class="inline-block px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-xs font-bold">
+                  0' • LIVE
+                </div>
+                <div id="live-score-display" class="text-3xl sm:text-4xl font-mono font-extrabold text-white mt-2">0 - 0</div>
+              </div>
+
+              <div class="text-center flex-1">
+                <div class="text-xs text-slate-400 font-semibold">AWAY</div>
+                <div id="live-away-name" class="text-base sm:text-lg font-bold text-white mt-0.5">—</div>
+                <div id="live-away-red" class="text-[11px] font-mono text-rose-400 mt-1 hidden">🟥 Red Card</div>
+              </div>
+            </div>
+
+            <!-- Market Suspension Guard Alert -->
+            <div id="var-suspension-banner" class="hidden mt-4 bg-amber-500/15 border border-amber-500/40 rounded-xl p-3 flex items-center justify-between text-xs text-amber-200">
+              <span class="font-bold">⚠️ MARKET SUSPENDED — VAR / High-Leverage Incident</span>
+              <span id="var-countdown" class="font-mono font-bold">6s</span>
+            </div>
+
+            <!-- Live Boxscore Stats -->
+            <div class="grid grid-cols-4 gap-2 mt-4 pt-4 border-t border-slate-800/80 text-center font-mono">
+              <div>
+                <div class="text-[10px] text-slate-400 uppercase">Possession</div>
+                <div id="live-poss-stat" class="text-sm font-bold text-slate-200 mt-0.5">50% - 50%</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400 uppercase">Shots (On Tgt)</div>
+                <div id="live-sot-stat" class="text-sm font-bold text-emerald-300 mt-0.5">0 - 0</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400 uppercase">Corners</div>
+                <div id="live-corners-stat" class="text-sm font-bold text-cyan-300 mt-0.5">0 - 0</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400 uppercase">Rem &lambda; (H / A)</div>
+                <div id="live-rem-lambda" class="text-sm font-bold text-amber-300 mt-0.5">0.00 / 0.00</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stadium Event Injectors (What-If Simulation) -->
+          <div>
+            <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">What-If Event Simulator (Test Markov Recalculation)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button onclick="injectLiveEvent('HOME_GOAL')" class="p-2.5 rounded-xl bg-slate-950 hover:bg-emerald-500/15 border border-slate-800 hover:border-emerald-500/40 text-xs font-semibold text-emerald-300 transition">
+                ⚽ +1 Home Goal
+              </button>
+              <button onclick="injectLiveEvent('AWAY_GOAL')" class="p-2.5 rounded-xl bg-slate-950 hover:bg-cyan-500/15 border border-slate-800 hover:border-cyan-500/40 text-xs font-semibold text-cyan-300 transition">
+                ⚽ +1 Away Goal
+              </button>
+              <button onclick="injectLiveEvent('HOME_RED')" class="p-2.5 rounded-xl bg-slate-950 hover:bg-rose-500/15 border border-slate-800 hover:border-rose-500/40 text-xs font-semibold text-rose-300 transition">
+                🟥 Home Red Card
+              </button>
+              <button onclick="injectLiveEvent('VAR_CHECK')" class="p-2.5 rounded-xl bg-slate-950 hover:bg-amber-500/15 border border-slate-800 hover:border-amber-500/40 text-xs font-semibold text-amber-300 transition">
+                📺 Trigger VAR Lock
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Interval Markets & Zero-Loss Hedge Locker -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <div>
+              <h3 class="text-base font-bold text-white">Live Interval &amp; Time-Decay Pricing</h3>
+              <p class="text-xs text-slate-400 mt-0.5">Recalculates remaining Poisson probabilities from live match minute &amp; stats.</p>
+            </div>
+
+            <div id="live-markets-list" class="space-y-3"></div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-emerald-500/40 rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-emerald-300">🛡️ Zero-Loss Hedge / Cashout Locker</h3>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">GUARANTEED PROFIT</span>
+            </div>
+            <p class="text-xs text-slate-400">When your pre-match bet drops in live odds, lock in guaranteed profit regardless of the final result:</p>
+
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <label class="text-[10px] text-slate-400 block mb-1">Initial Stake ($)</label>
+                <input type="number" id="hedge-init-stake" value="100" oninput="updateLiveHedgeCalc()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-white">
+              </div>
+              <div>
+                <label class="text-[10px] text-slate-400 block mb-1">Entry Odds</label>
+                <input type="number" id="hedge-init-odds" value="2.40" step="0.05" oninput="updateLiveHedgeCalc()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-white">
+              </div>
+              <div>
+                <label class="text-[10px] text-slate-400 block mb-1">Lay / Counter Odds</label>
+                <input type="number" id="hedge-lay-odds" value="2.65" step="0.05" oninput="updateLiveHedgeCalc()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-emerald-300">
+              </div>
+            </div>
+
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between font-mono text-xs">
+              <div>
+                <span class="text-slate-400 block text-[10px]">Counter Hedge Stake</span>
+                <strong id="hedge-counter-stake" class="text-cyan-300 text-sm">$90.57</strong>
+              </div>
+              <div class="text-right">
+                <span class="text-slate-400 block text-[10px]">Locked Risk-Free Profit</span>
+                <strong id="hedge-locked-profit" class="text-emerald-400 text-sm">+$49.43</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 3: DYNAMIC ELO & STARTING XI LINEUP GATEKEEPER                 -->
+    <!-- =================================================================== -->
+    <section id="view-calibration" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-[11px] font-mono uppercase text-cyan-400 font-bold">Pre-Kickoff Check &amp; Rosters</span>
+              <h2 class="text-lg font-bold text-white">Starting XI Lineup Gatekeeper</h2>
+            </div>
+            <span id="gatekeeper-status-pill" class="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              APPROVED
+            </span>
+          </div>
+
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Live Fixture Under Inspection</label>
+            <select id="gatekeeper-fixture-select" onchange="onGatekeeperFixtureChange()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"></select>
+          </div>
+
+          <div class="space-y-2.5 bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+            <div class="text-xs font-semibold text-slate-300 mb-1">Team News &amp; Injury Shock Toggles:</div>
+            <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+              <span>Home Primary Striker Ruled Out (-18% Attack)</span>
+              <input type="checkbox" id="shock-home-striker" onchange="recalculateGatekeeper()" class="rounded bg-slate-900 border-slate-700 text-emerald-500 focus:ring-0">
+            </label>
+            <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+              <span>Home Starting GK / CB Injured (+15% Conceded)</span>
+              <input type="checkbox" id="shock-home-def" onchange="recalculateGatekeeper()" class="rounded bg-slate-900 border-slate-700 text-emerald-500 focus:ring-0">
+            </label>
+            <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+              <span>Away Key Playmaker Benched (-14% Away Attack)</span>
+              <input type="checkbox" id="shock-away-mid" onchange="recalculateGatekeeper()" class="rounded bg-slate-900 border-slate-700 text-emerald-500 focus:ring-0">
+            </label>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center font-mono bg-slate-950 border border-slate-800 rounded-xl p-3">
+            <div>
+              <div class="text-[10px] text-slate-400">Adjusted &lambda;H</div>
+              <div id="gk-adj-lh" class="text-sm font-bold text-white mt-0.5">--</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">Adjusted &lambda;A</div>
+              <div id="gk-adj-la" class="text-sm font-bold text-white mt-0.5">--</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">Post-XI +EV%</div>
+              <div id="gk-adj-ev" class="text-sm font-bold text-emerald-400 mt-0.5">--%</div>
+            </div>
+          </div>
+
+          <!-- Real Roster / Last 5 Games Panel -->
+          <div id="gk-real-roster-panel" class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2 text-xs">
+            <div class="font-bold text-cyan-300">Live Squad &amp; Recent Form</div>
+            <div id="gk-roster-content" class="text-slate-400 text-[11px]">Select a fixture to load live squad &amp; last 5 matches...</div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-lg font-bold text-white">Live Club Elo &amp; Strength Ratings (Today's Teams)</h2>
+              <p class="text-xs text-slate-400">Derived from current season W-D-L records and market-implied attack/defense multipliers.</p>
+            </div>
+            <button onclick="forceFootballComFeedSync()" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
+              ↻ Refresh Ratings
+            </button>
+          </div>
+          <div class="overflow-x-auto max-h-[540px] overflow-y-auto">
+            <table class="w-full text-left border-collapse text-xs font-mono">
+              <thead class="sticky top-0 bg-slate-900">
+                <tr class="border-b border-slate-800 text-slate-400 text-[10px] uppercase">
+                  <th class="py-2 pr-3">Club</th>
+                  <th class="py-2 px-2">League</th>
+                  <th class="py-2 px-2">Record</th>
+                  <th class="py-2 px-2">Elo</th>
+                  <th class="py-2 px-2">Attack</th>
+                  <th class="py-2 pl-2">Defense</th>
+                </tr>
+              </thead>
+              <tbody id="elo-table-body" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 4: DIXON-COLES PROBABILITY & +EV LAB                           -->
+    <!-- =================================================================== -->
+    <section id="view-lab" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">Dixon-Coles Custom Match Simulator</h2>
+            <p class="text-xs text-slate-400">Pre-load any live match from today or enter custom parameters.</p>
+          </div>
+
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Load Parameters From Live Match</label>
+            <select id="lab-fixture-loader" onchange="loadFixtureIntoLab(this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-cyan-300 focus:outline-none focus:border-emerald-500"></select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="text-slate-400 block mb-1">Home Team</label>
+              <input type="text" id="lab-home-name" value="Home FC" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Away Team</label>
+              <input type="text" id="lab-away-name" value="Away FC" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Home &lambda;H (xG)</label>
+              <input type="number" id="lab-lh" value="1.85" step="0.05" oninput="runDixonColesLab()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-emerald-300">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Away &lambda;A (xG)</label>
+              <input type="number" id="lab-la" value="1.05" step="0.05" oninput="runDixonColesLab()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-cyan-300">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Correlation &rho;</label>
+              <input type="number" id="lab-rho" value="-0.11" step="0.01" oninput="runDixonColesLab()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-white">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Home Odds (1)</label>
+              <input type="number" id="lab-odds-1" value="1.86" step="0.02" oninput="runDixonColesLab()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-white">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Draw Odds (X)</label>
+              <input type="number" id="lab-odds-x" value="3.80" step="0.05" oninput="runDixonColesLab()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-white">
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Away Odds (2)</label>
+              <input type="number" id="lab-odds-2" value="4.40" step="0.05" oninput="runDixonColesLab()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 font-mono text-white">
+            </div>
+          </div>
+          <button onclick="publishLabSignal()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-extrabold text-xs transition">
+            + Publish Custom Signal to Live Feed
+          </button>
+        </div>
+
+        <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-white">Bivariate Scoreline Matrix &amp; Market Edge</h3>
+            <span id="lab-overround-badge" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-slate-950 text-cyan-300 border border-slate-800">Overround: 102.8%</span>
+          </div>
+          <div id="lab-matrix-container" class="overflow-x-auto bg-slate-950 border border-slate-800 rounded-xl p-3"></div>
+          <div id="lab-ev-summary" class="space-y-1.5 text-xs bg-slate-950 border border-slate-800 rounded-xl p-3"></div>
+          <div id="lab-derived-markets" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 5: TOMORROW'S QUEUE                                            -->
+    <!-- =================================================================== -->
+    <section id="view-rollover" class="hidden space-y-5">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">Tomorrow's Live Staged Fixture Queue</h2>
+          <p class="text-xs text-slate-400">Real scheduled matches for tomorrow pulled live from global schedules.</p>
+        </div>
+        <button onclick="promoteAllTomorrow()" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">
+          ⏭ Promote All to Live Scanner
+        </button>
+      </div>
+      <div id="tomorrow-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 6: WALK-FORWARD OUT-OF-SAMPLE BACKTEST LAB                     -->
+    <!-- =================================================================== -->
+    <section id="view-backtest" class="hidden space-y-5">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-white">Walk-Forward Out-of-Sample Backtesting Engine</h2>
+            <p class="text-xs text-slate-400">Simulates 1,200 historical matches across 2023/24–2025/26 closing odds without lookahead bias.</p>
+          </div>
+          <button onclick="runBacktestSimulation()" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">
+            ▶ Re-Run Walk-Forward Test
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-950 border border-slate-800 rounded-xl p-4">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400">Min +EV Edge Filter</span>
+              <span id="bt-ev-label" class="font-mono font-bold text-emerald-400">4.0%</span>
+            </div>
+            <input type="range" id="bt-ev-slider" min="1" max="10" step="0.5" value="4.0" oninput="runBacktestSimulation()" class="w-full accent-emerald-500">
+          </div>
+
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">League Cohort</label>
+            <select id="bt-cohort-select" onchange="runBacktestSimulation()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+              <option value="ALL">All Monitored Leagues (N=1,200)</option>
+              <option value="AFRICA">CAF Leagues: Egypt, Morocco, SA, Algeria (N=640)</option>
+              <option value="EUROPE">Major European Leagues (N=560)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="backtest-metrics-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 7: AUTOMATED SETTLEMENT & CLV LEDGER                           -->
+    <!-- =================================================================== -->
+    <section id="view-ledger" class="hidden space-y-5">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">Automated Settlement &amp; CLV Verification Ledger</h2>
+          <p class="text-xs text-slate-400">Persisted to disk. Auto-grades pending picks when live matches finish (Full Time), and tracks CLV%.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="settleAgainstLiveScores(false)" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+            ✓ Grade Finished Matches
+          </button>
+          <button onclick="settleAgainstLiveScores(true)" class="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/30 font-bold text-xs transition">
+            🎲 Simulate Pending
+          </button>
+          <button onclick="resetAllStorage()" class="px-3 py-2 rounded-xl bg-slate-950 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-800 text-xs font-semibold transition">
+            Clear Ledger
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-950 border-b border-slate-800 text-slate-400 font-mono text-[11px] uppercase">
+                <th class="py-3 px-4">Date</th>
+                <th class="py-3 px-3">Fixture &amp; Market</th>
+                <th class="py-3 px-3">Book</th>
+                <th class="py-3 px-3">Taken / Close</th>
+                <th class="py-3 px-3">CLV%</th>
+                <th class="py-3 px-3">Status</th>
+                <th class="py-3 px-4 text-right">Return</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-table-body" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: SCORELINE PROBABILITY MATRIX MODAL                           -->
+  <!-- ===================================================================== -->
+  <div id="matrix-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="modal-matrix-title" class="text-base font-bold text-white">Scoreline Matrix</h3>
+          <p id="modal-matrix-sub" class="text-xs text-slate-400">Dixon-Coles Bivariate Poisson Distribution</p>
+        </div>
+        <button onclick="closeMatrixModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+      <div id="modal-matrix-body" class="overflow-x-auto"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: LIVE FEED & ODDS API SETTINGS MODAL                          -->
+  <!-- ===================================================================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Live Data Feed &amp; Bookmaker Settings</h3>
+          <p class="text-xs text-slate-400">Real fixtures &amp; market odds run out-of-the-box via ESPN Soccer Feed.</p>
+        </div>
+        <button onclick="closeSettingsModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs space-y-1">
+        <div class="flex justify-between">
+          <span class="text-slate-400">Primary Fixtures &amp; Live Scores:</span>
+          <strong class="text-emerald-400">Connected (Zero-Key)</strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Multi-Bookmaker Odds API:</span>
+          <strong id="settings-odds-status" class="text-amber-300">Optional</strong>
+        </div>
+      </div>
+
+      <div class="space-y-1.5 text-xs">
+        <label class="text-slate-300 font-semibold block">The Odds API Key (Optional — for Pinnacle / Betfair / EU Books)</label>
+        <input type="password" id="settings-odds-api-key" placeholder="Paste API key from the-odds-api.com (optional)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+        <p class="text-[11px] text-slate-400">Leave blank to continue using the built-in live ESPN scoreboard + DraftKings odds feed.</p>
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">Cancel</button>
+        <button onclick="saveFeedSettings()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">Save &amp; Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

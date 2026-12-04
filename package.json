@@ -1,0 +1,12 @@
+{
+  "name": "apexedge-signals",
+  "version": "12.0.0",
+  "description": "ApexEdge Signals — Quant Football Mission Machine with Live Fixtures, Odds & Dixon-Coles Engine",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
