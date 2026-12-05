@@ -224,7 +224,7 @@
         <div class="space-y-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono text-[10px] font-bold uppercase">
-              📡 Live Global Fixtures Synced
+              🎯 Winning Focus Leagues Only (English Excluded)
             </span>
             <span id="fb-mispricing-count" class="text-xs font-mono text-emerald-400 font-bold">Fetching today's schedule...</span>
           </div>
@@ -716,11 +716,14 @@
     <section id="view-ledger" class="hidden space-y-5">
       <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">🤖 AUTO-LOGGING &amp; AUTO-SETTLEMENT ON</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              📅 Today Only (<span id="ledger-today-date">----</span>) • 00:00 AM Switch: <span id="midnight-countdown">--:--:--</span>
+            </span>
           </div>
-          <h2 class="text-lg font-bold text-white mt-1">Automated Settlement &amp; CLV Verification Ledger</h2>
-          <p class="text-xs text-slate-400">Automatically logs high-conviction picks &amp; surebets, grades finished Full Time matches from live scores, and tracks CLV%.</p>
+          <h2 class="text-lg font-bold text-white mt-1">Automated Settlement &amp; CLV Verification Ledger (Today Only)</h2>
+          <p class="text-xs text-slate-400">Shows only today's focus-league games day by day. Automatically switches at 00:00 AM midnight to the new day's games.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button onclick="settleAgainstLiveScores(false)" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">

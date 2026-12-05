@@ -28,6 +28,7 @@ const LEAGUE_MAP = {
   'par.1': 'Paraguay Primera',
   'ind.1': 'Indian Super League',
   'sau.1': 'Saudi Pro League',
+  'ksa.1': 'Saudi Pro League',
   'rus.1': 'Russian Premier League',
   'aut.1': 'Austrian Bundesliga',
   'bel.1': 'Belgian Pro League',
@@ -621,6 +622,9 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
   return {
     id: `cb-tip-${fixture.eventId}`,
     eventId: fixture.eventId,
+    dayKey: fixture.dayKey || 'TODAY',
+    dayLabel: fixture.dayLabel || 'Today',
+    dateKey: fixture.dateKey || '',
     league: fixture.league,
     kickoff: fixture.kickoff,
     statusState: fixture.statusState,
@@ -667,8 +671,58 @@ function computeCrossBookConsensusTip(fixture, multiBookOdds = null) {
   };
 }
 
+function isEnglishLeague(leagueSlug = '', leagueName = '', seasonSlug = '') {
+  const s = String(leagueSlug).toLowerCase();
+  const n = String(leagueName).toLowerCase();
+  const ss = String(seasonSlug).toLowerCase();
+  if (s.startsWith('eng.')) return true;
+  if (ss.includes('english-premier-league') || ss.includes('efl-') || ss.includes('fa-cup')) return true;
+  if (n.includes('english') || n === 'premier league' || n.startsWith('efl ') || n === 'fa cup') return true;
+  // ESPN labels English FA Cup Round 2 without tracking tags as 'second-round'
+  if ((s === 'second-round' || ss === 'second-round') && !ss.includes('playoff')) return true;
+  return false;
+}
+
+function isFocusLeague(leagueSlug = '', leagueName = '', seasonSlug = '') {
+  if (isEnglishLeague(leagueSlug, leagueName, seasonSlug)) return false;
+  const s = String(leagueSlug).toLowerCase();
+  const n = String(leagueName).toLowerCase();
+  const ss = String(seasonSlug).toLowerCase();
+
+  const focusSlugs = new Set([
+    'fra.1', 'fra.2',
+    'ned.1', 'ned.2',
+    'esp.1', 'esp.2',
+    'nor.1',
+    'par.1',
+    'ger.1', 'ger.2',
+    'sau.1', 'ksa.1',
+    'por.1',
+    'ind.1',
+    'fifa.friendly.w'
+  ]);
+  if (focusSlugs.has(s)) return true;
+
+  const focusKeywords = [
+    'ligue 2', 'ligue 1', 'ligue-2', 'ligue-1',
+    'eerste divisie', 'keuken kampioen', 'eredivisie',
+    'la liga', 'laliga', 'la liga 2',
+    'eliteserien',
+    'paraguay', 'torneo clausura',
+    'bundesliga',
+    'saudi pro league',
+    'primeira liga',
+    'indian super league',
+    'womens international friendly', "women's international friendly",
+    'playoff phase'
+  ];
+  return focusKeywords.some(kw => n.includes(kw) || ss.includes(kw));
+}
+
 module.exports = {
   formatLeagueName,
+  isEnglishLeague,
+  isFocusLeague,
   americanToDecimal,
   computeDixonColesModel,
   calibrateLambdas,

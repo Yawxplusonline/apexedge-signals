@@ -30,6 +30,28 @@ let gatekeeperCursor = 0;
 let scanCountdown = 6.0;
 let ticksUntilApiRefresh = 3;
 
+function getLocalDateKey(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getLocalDateCompact() {
+  return currentLocalDateKey.replace(/-/g, '');
+}
+
+function getMidnightCountdownStr(now = new Date()) {
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+  const diffSec = Math.max(0, Math.floor((nextMidnight - now) / 1000));
+  const hh = String(Math.floor(diffSec / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
+  const ss = String(diffSec % 60).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+let currentLocalDateKey = getLocalDateKey();
+
 let liveRunning = true;
 let selectedInPlayEventId = null;
 let inPlayMatchData = {
@@ -162,7 +184,8 @@ function appendMissionLog(msg, tone = 'emerald') {
 
 async function fetchLiveFixtures(force = false) {
   try {
-    const url = force ? '/api/fixtures?force=1' : '/api/fixtures';
+    const todayParam = `today=${encodeURIComponent(getLocalDateCompact())}`;
+    const url = force ? `/api/fixtures?force=1&${todayParam}` : `/api/fixtures?${todayParam}`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -221,15 +244,20 @@ function forceFootballComFeedSync() {
 // =========================================================================
 // HEADER KPIs & NAVIGATION
 // =========================================================================
+function getTodayLedger() {
+  return state.ledger.filter(b => b.dateKey === currentLocalDateKey);
+}
+
 function computePortfolioMetrics() {
-  const settled = state.ledger.filter(b => b.status === 'WON' || b.status === 'LOST');
+  const todayList = getTodayLedger();
+  const settled = todayList.filter(b => b.status === 'WON' || b.status === 'LOST');
   const wins = settled.filter(b => b.status === 'WON').length;
   const losses = settled.filter(b => b.status === 'LOST').length;
   const netUnits = settled.reduce((acc, b) => acc + (b.status === 'WON' ? (b.takenOdds - 1) : -1), 0);
   const roiPct = settled.length > 0 ? (netUnits / settled.length) * 100 : 0;
   const hitRatePct = settled.length > 0 ? (wins / settled.length) * 100 : 0;
-  const avgClvPct = state.ledger.length > 0
-    ? state.ledger.reduce((acc, b) => acc + (((b.takenOdds / b.closeOdds) - 1) * 100), 0) / state.ledger.length
+  const avgClvPct = todayList.length > 0
+    ? todayList.reduce((acc, b) => acc + (((b.takenOdds / b.closeOdds) - 1) * 100), 0) / todayList.length
     : 0;
   return { netUnits, roiPct, hitRatePct, wins, losses, avgClvPct };
 }
@@ -257,7 +285,7 @@ function updateHeaderKPIs() {
   document.getElementById('badge-arb-count').textContent = state.arbs.length;
   document.getElementById('badge-inplay-count').textContent = liveInPlay.length;
   document.getElementById('badge-tomorrow-count').textContent = tomorrowQueue.length;
-  document.getElementById('badge-pending-count').textContent = state.ledger.filter(b => b.status === 'PENDING').length;
+  document.getElementById('badge-pending-count').textContent = getTodayLedger().length;
 }
 
 function switchTab(tabId) {
@@ -467,7 +495,7 @@ function renderBetNowSection() {
   }
 
   grid.innerHTML = list.map(pick => {
-    const isStaked = state.ledger.some(b => b.match === pick.match && b.status === 'PENDING');
+    const isStaked = getTodayLedger().some(b => b.match === pick.match);
     const logoH = pick.homeLogo ? `<img src="${pick.homeLogo}" alt="" class="w-4 h-4 object-contain shrink-0">` : '';
     const logoA = pick.awayLogo ? `<img src="${pick.awayLogo}" alt="" class="w-4 h-4 object-contain shrink-0">` : '';
     const oddsTag = pick.hasRealOdds
@@ -585,12 +613,14 @@ async function executeSingleConsensusPick(sigId, silent = false) {
   const sig = getAllSignals().find(s => s.id === sigId);
   if (!sig) return;
   const matchName = `${sig.home} vs ${sig.away}`;
-  if (state.ledger.some(b => b.match === matchName)) return;
+  if (getTodayLedger().some(b => b.match === matchName)) return;
 
   const bet = {
     id: `bet-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     eventId: sig.eventId || null,
-    date: sig.dayLabel || 'Today',
+    dateKey: currentLocalDateKey,
+    dayKey: sig.dayKey || 'TODAY',
+    date: sig.dayLabel || currentLocalDateKey,
     match: matchName,
     market: `${sig.market} [Consensus #1]`,
     book: 'Football.com',
@@ -792,7 +822,7 @@ function renderArbitrageScanner() {
   }
 
   grid.innerHTML = list.map(tip => {
-    const isLogged = state.ledger.some(b => b.match === tip.match);
+    const isLogged = getTodayLedger().some(b => b.match === tip.match);
     const kellyStake = Math.max(5, Number((bankrollRef * (tip.quarterKellyPct / 100)).toFixed(2)));
     const expectedProfit = Number((kellyStake * (tip.evPct / 100)).toFixed(2));
     const bookRows = Object.entries(tip.books || {}).map(([book, odds]) => {
@@ -872,7 +902,7 @@ function renderArbitrageScanner() {
 async function executeZeroLossArb(tipId, silent = false) {
   const tip = state.arbs.find(a => a.id === tipId);
   if (!tip) return false;
-  if (state.ledger.some(b => b.match === tip.match)) {
+  if (getTodayLedger().some(b => b.match === tip.match)) {
     if (!silent) showToast(`A tip for ${tip.match} is already logged (1 tip per game).`, 'info');
     return false;
   }
@@ -880,7 +910,9 @@ async function executeZeroLossArb(tipId, silent = false) {
   const bet = {
     id: `cbtip-${Date.now()}-${Math.floor(Math.random() * 100)}`,
     eventId: tip.eventId || null,
-    date: 'Today',
+    dateKey: currentLocalDateKey,
+    dayKey: tip.dayKey || 'TODAY',
+    date: tip.dayLabel || currentLocalDateKey,
     match: tip.match,
     market: `${tip.tipLabel} [Cross-Book #1]`,
     book: tip.bestBook,
@@ -1527,13 +1559,16 @@ function runBacktestSimulation() {
 function renderLedger() {
   const tbody = document.getElementById('ledger-table-body');
   if (!tbody) return;
+  const datePill = document.getElementById('ledger-today-date');
+  if (datePill) datePill.textContent = currentLocalDateKey;
 
-  if (state.ledger.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No picks logged yet. Click "⚡ Bet Now" on any fixture in Bet Now or Live +EV to track real performance.</td></tr>`;
+  const todayRows = getTodayLedger();
+  if (todayRows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No focus-league picks logged for today (${currentLocalDateKey}) yet. Autonomous Mission Machine is scanning today's matches...</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = state.ledger.map(bet => {
+  tbody.innerHTML = todayRows.map(bet => {
     const clv = ((bet.takenOdds / bet.closeOdds) - 1) * 100;
     const statusBadge = bet.status === 'WON'
       ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold">WON</span>'
@@ -1690,19 +1725,22 @@ async function runAutonomousMissionCycle() {
   if (!autopilotEnabled || state.fixtures.length === 0) return;
   autoCycleCount += 1;
 
-  // 1. Seed & verify real finished qualifying matches on initial boot if ledger has no settled history
-  const hasSettled = state.ledger.some(b => b.status === 'WON' || b.status === 'LOST');
+  // 1. Seed & verify real finished TODAY focus-league matches on initial boot if today's ledger has no settled history
+  const todayLedger = getTodayLedger();
+  const hasSettled = todayLedger.some(b => b.status === 'WON' || b.status === 'LOST');
   if (!hasSettled) {
     const finishedPicks = getAllSignals()
-      .filter(f => f.statusState === 'post' && f.homeScore !== null && f.awayScore !== null && (f.confidenceScore || 0) >= 82)
-      .slice(0, 4);
+      .filter(f => (f.dayKey || 'TODAY') === 'TODAY' && f.statusState === 'post' && f.homeScore !== null && f.awayScore !== null && (f.confidenceScore || 0) >= 75)
+      .slice(0, 6);
     for (const f of finishedPicks) {
       const outcome = gradeBetResultClient(f.market, f.homeScore, f.awayScore);
       if (!outcome) continue;
       const bet = {
         id: `auto-ft-${f.eventId}`,
         eventId: f.eventId,
-        date: f.dayLabel || 'Today',
+        dateKey: currentLocalDateKey,
+        dayKey: 'TODAY',
+        date: f.dayLabel || currentLocalDateKey,
         match: `${f.home} vs ${f.away}`,
         market: `${f.market} [Auto-Verified]`,
         book: 'Football.com',
@@ -1712,22 +1750,22 @@ async function runAutonomousMissionCycle() {
         finalScore: `${f.homeScore}-${f.awayScore}`,
         pnl: outcome === 'WON' ? Number((f.retailOdds - 1).toFixed(2)) : -1
       };
-      if (!state.ledger.some(b => b.id === bet.id)) {
+      if (!state.ledger.some(b => b.id === bet.id || (b.dateKey === currentLocalDateKey && b.match === bet.match))) {
         state.ledger.push(bet);
         autoActionCount += 1;
         fetch('/api/ledger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bet) }).catch(() => {});
-        appendMissionLog(`AUTO-VERIFIED FT RESULT: ${bet.match} (${bet.finalScore}) → ${bet.status} (${bet.pnl >= 0 ? '+' : ''}${bet.pnl.toFixed(2)}u)`, bet.status === 'WON' ? 'emerald' : 'amber');
+        appendMissionLog(`AUTO-VERIFIED TODAY FT: ${bet.match} (${bet.finalScore}) → ${bet.status} (${bet.pnl >= 0 ? '+' : ''}${bet.pnl.toFixed(2)}u)`, bet.status === 'WON' ? 'emerald' : 'amber');
       }
     }
     saveLocalLedger(state.ledger);
   }
 
-  // 2. Auto-log highest-conviction unlogged today pick (>=90% strict first, else >=85% live/upcoming)
+  // 2. Auto-log highest-conviction unlogged TODAY pick (>=90% strict first, else >=80% live/upcoming)
   const todayCandidates = getBetNowCandidates('TODAY', 90).length
     ? getBetNowCandidates('TODAY', 90)
-    : getBetNowCandidates('TODAY', 85);
+    : getBetNowCandidates('TODAY', 80);
   const nextPick = todayCandidates.find(
-    p => p.statusState !== 'post' && !state.ledger.some(b => b.match === p.match)
+    p => p.statusState !== 'post' && !getTodayLedger().some(b => b.match === p.match)
   );
   if (nextPick) {
     await executeSingleConsensusPick(nextPick.id, true);
@@ -1735,9 +1773,9 @@ async function runAutonomousMissionCycle() {
     triggerAudioPing(660);
   }
 
-  // 3. Auto-compute & auto-log Cross-Bookmaker Power De-Vig Best Tip (strictly 1 tip per match)
+  // 3. Auto-compute & auto-log Cross-Bookmaker Power De-Vig Best Tip (strictly TODAY'S games & 1 tip per match)
   const unlockedTip = state.arbs.find(
-    t => !state.ledger.some(b => b.match === t.match)
+    t => (t.dayKey || 'TODAY') === 'TODAY' && !getTodayLedger().some(b => b.match === t.match)
   );
   if (unlockedTip) {
     const locked = await executeZeroLossArb(unlockedTip.id, true);
@@ -1877,20 +1915,60 @@ function refreshAllViews() {
 // =========================================================================
 // BOOTSTRAP
 // =========================================================================
+async function handleMidnightRollover(newDateKey) {
+  const prevDateKey = currentLocalDateKey;
+  try {
+    const prevRows = state.ledger.filter(b => b.dateKey === prevDateKey);
+    if (prevRows.length > 0) {
+      const archive = JSON.parse(localStorage.getItem('apexedge_ledger_archive_v12') || '{}');
+      archive[prevDateKey] = prevRows;
+      localStorage.setItem('apexedge_ledger_archive_v12', JSON.stringify(archive));
+    }
+  } catch {}
+
+  currentLocalDateKey = newDateKey;
+  state.ledger = saveLocalLedger([]);
+  state.promotedTomorrowIds.clear();
+  autoCycleCount = 0;
+  activeBetNowDay = 'TODAY';
+
+  try {
+    await fetch('/api/ledger/reset', { method: 'POST' });
+  } catch {}
+
+  appendMissionLog(`MIDNIGHT 00:00 AM ROLLOVER: Archived ${prevDateKey} and loaded ${newDateKey} focus-league slate.`, 'cyan');
+  showToast(`00:00 AM Rollover: Switched to ${newDateKey} games!`, 'info');
+  await fetchLiveFixtures(true);
+}
+
 window.addEventListener('DOMContentLoaded', async () => {
   switchTab('betnow');
-  appendMissionLog('ApexEdge Autonomous Mission Machine v12.0 booted (Full Autopilot ON). Connecting to live feeds...', 'emerald');
+  appendMissionLog('ApexEdge Autonomous Mission Machine v12.0 booted (Focus Leagues Only, Today-Scoped Ledger).', 'emerald');
   await fetchLiveFixtures(false);
   if (selectedInPlayEventId) {
     selectInPlayMatch(selectedInPlayEventId);
   }
 
-  // 100ms UTC clock & 6s Autonomous Mission Cycle (with 18s live ESPN API refresh)
+  // 100ms clock: Midnight 00:00 AM Rollover Watcher + 6s Autonomous Mission Cycle (18s API refresh)
   let isCycleRunning = false;
   setInterval(async () => {
     const now = new Date();
     const clockEl = document.getElementById('mission-utc-clock');
     if (clockEl) clockEl.textContent = now.toISOString().substring(11, 19);
+
+    const midEl = document.getElementById('midnight-countdown');
+    if (midEl) midEl.textContent = getMidnightCountdownStr(now);
+
+    const liveDateKey = getLocalDateKey(now);
+    if (liveDateKey !== currentLocalDateKey && !isCycleRunning) {
+      isCycleRunning = true;
+      try {
+        await handleMidnightRollover(liveDateKey);
+      } finally {
+        isCycleRunning = false;
+      }
+      return;
+    }
 
     if (!daemonPaused && !isCycleRunning) {
       scanCountdown = Number((scanCountdown - 0.1).toFixed(1));
