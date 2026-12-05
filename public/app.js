@@ -1597,19 +1597,22 @@ function renderLedger() {
   }).join('');
 }
 
-async function settleAgainstLiveScores(simulatePending = false) {
+async function settleAgainstLiveScores() {
   try {
     const res = await fetch('/api/ledger/settle', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ simulatePending })
+      body: JSON.stringify({})
     });
     const data = await res.json();
-    state.ledger = saveLocalLedger(data.ledger && data.ledger.length ? data.ledger : state.ledger);
+    state.ledger = mergeAndSaveLedger(data.ledger || []);
+    autoSettleClientLedger();
     refreshAllViews();
-    showToast(simulatePending ? 'Simulated settlement of pending positions.' : 'Checked finished live scores and updated ledger.', 'success');
+    showToast('Verified and re-graded all finished matches against real Full Time scores.', 'success');
   } catch (err) {
-    showToast(`Settlement error: ${err.message}`, 'warn');
+    autoSettleClientLedger();
+    refreshAllViews();
+    showToast(`Re-verified local ledger against live scores (${err.message}).`, 'info');
   }
 }
 
@@ -1636,11 +1639,28 @@ function saveLocalLedger(ledger) {
   return ledger;
 }
 
+function sanitizeBetRecord(b) {
+  if (!b) return b;
+  if ((b.status === 'WON' || b.status === 'LOST') && b.finalScore && /^\d+-\d+$/.test(b.finalScore)) {
+    const [hs, as] = b.finalScore.split('-').map(Number);
+    const verified = gradeBetResultClient(b.market, hs, as);
+    if (verified && verified !== b.status) {
+      return {
+        ...b,
+        status: verified,
+        pnl: verified === 'WON' ? Number((b.takenOdds - 1).toFixed(2)) : -1
+      };
+    }
+  }
+  return b;
+}
+
 function mergeAndSaveLedger(incoming) {
   const local = loadLocalLedger();
   const byId = new Map();
-  for (const b of [...incoming, ...local]) {
-    if (!b || !b.id) continue;
+  for (const raw of [...incoming, ...local]) {
+    if (!raw || !raw.id) continue;
+    const b = sanitizeBetRecord(raw);
     const prev = byId.get(b.id);
     if (!prev || (prev.status === 'PENDING' && b.status !== 'PENDING')) {
       byId.set(b.id, b);
@@ -1677,15 +1697,20 @@ async function saveFeedSettings() {
 }
 
 function gradeBetResultClient(marketLabel, homeGoals, awayGoals) {
+  const hg = Number(homeGoals);
+  const ag = Number(awayGoals);
+  if (Number.isNaN(hg) || Number.isNaN(ag)) return null;
   const m = String(marketLabel || '').toLowerCase();
-  const total = homeGoals + awayGoals;
+  const total = hg + ag;
   if (m.includes('surebet')) return 'WON';
-  if (m.includes('win or draw (1x)') || m.includes('(1x)')) return homeGoals >= awayGoals ? 'WON' : 'LOST';
-  if (m.includes('win or draw (x2)') || m.includes('(x2)') || m.includes('draw or away')) return awayGoals >= homeGoals ? 'WON' : 'LOST';
-  if (m.includes('win (1)') || m.includes('home win (1)')) return homeGoals > awayGoals ? 'WON' : 'LOST';
-  if (m.includes('win (2)') || m.includes('away win (2)')) return awayGoals > homeGoals ? 'WON' : 'LOST';
-  if (m.includes('draw (x)')) return homeGoals === awayGoals ? 'WON' : 'LOST';
+  if (m.includes('win or draw (1x)') || m.includes('(1x)')) return hg >= ag ? 'WON' : 'LOST';
+  if (m.includes('win or draw (x2)') || m.includes('(x2)') || m.includes('draw or away')) return ag >= hg ? 'WON' : 'LOST';
+  if (m.includes('win (1)') || m.includes('home win (1)')) return hg > ag ? 'WON' : 'LOST';
+  if (m.includes('win (2)') || m.includes('away win (2)')) return ag > hg ? 'WON' : 'LOST';
+  if (m.includes('draw (x)')) return hg === ag ? 'WON' : 'LOST';
   if (m.includes('under 3.5')) return total <= 3 ? 'WON' : 'LOST';
+  if (m.includes('over 3.5')) return total >= 4 ? 'WON' : 'LOST';
+  if (m.includes('under 4.5')) return total <= 4 ? 'WON' : 'LOST';
   if (m.includes('over 1.5')) return total >= 2 ? 'WON' : 'LOST';
   if (m.includes('over 2.5')) return total >= 3 ? 'WON' : 'LOST';
   if (m.includes('under 2.5')) return total <= 2 ? 'WON' : 'LOST';
@@ -1703,18 +1728,18 @@ function autoSettleClientLedger() {
   }
 
   state.ledger = state.ledger.map(bet => {
-    if (bet.status !== 'PENDING') return bet;
     const f = (bet.eventId && byEvent.get(String(bet.eventId))) || byMatch.get(String(bet.match || '').toLowerCase());
     if (f && f.statusState === 'post' && f.homeScore !== null && f.awayScore !== null) {
       const res = gradeBetResultClient(bet.market, f.homeScore, f.awayScore);
-      if (res) {
+      const nextScore = `${f.homeScore}-${f.awayScore}`;
+      const nextPnl = res === 'WON' ? Number((bet.takenOdds - 1).toFixed(2)) : -1;
+      if (res && (bet.status !== res || bet.finalScore !== nextScore || bet.pnl !== nextPnl)) {
         changed += 1;
-        const pnl = res === 'WON' ? Number((bet.takenOdds - 1).toFixed(2)) : -1;
-        appendMissionLog(`AUTO-SETTLED FT: ${bet.match} (${f.homeScore}-${f.awayScore}) → ${res} (${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}u)`, res === 'WON' ? 'emerald' : 'amber');
-        return { ...bet, status: res, finalScore: `${f.homeScore}-${f.awayScore}`, pnl };
+        appendMissionLog(`AUTO-SETTLED FT: ${bet.match} (${nextScore}) → ${res} (${nextPnl >= 0 ? '+' : ''}${nextPnl.toFixed(2)}u)`, res === 'WON' ? 'emerald' : 'amber');
+        return { ...bet, status: res, finalScore: nextScore, pnl: nextPnl };
       }
     }
-    return bet;
+    return sanitizeBetRecord(bet);
   });
 
   if (changed > 0) saveLocalLedger(state.ledger);

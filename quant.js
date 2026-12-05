@@ -173,8 +173,18 @@ function scoreFormString(form) {
  * Calibrates Dixon-Coles expected goals (lh, la) from live market odds (1X2 + O/U 2.5)
  * blended with team records & recent form.
  */
-function calibrateLambdas({ o1, ox, o2, oOver25, oUnder25, homeRecord, awayRecord, homeForm, awayForm }) {
-  let totalGoals = 2.55;
+function calibrateLambdas({ o1, ox, o2, oOver25, oUnder25, homeRecord, awayRecord, homeForm, awayForm, league }) {
+  const lg = String(league || '').toLowerCase();
+  const recH = parseRecord(homeRecord);
+  const recA = parseRecord(awayRecord);
+  const ppgDiffAbs = Math.abs((recH ? recH.ppg : 1.4) - (recA ? recA.ppg : 1.3));
+
+  let totalGoals = 2.65;
+  if (lg.includes('ligue 2') || lg.includes('la liga 2') || lg.includes('serie b')) totalGoals = 2.38;
+  else if (lg.includes('bundesliga') || lg.includes('eredivisie') || lg.includes('eliteserien')) totalGoals = 2.95;
+  else if (lg.includes('friendly') || lg.includes('playoff')) totalGoals = 3.15;
+  totalGoals += Math.min(0.65, ppgDiffAbs * 0.45);
+
   if (oOver25 && oUnder25) {
     const rawO = 1 / oOver25;
     const rawU = 1 / oUnder25;
@@ -266,10 +276,13 @@ function selectBestMarketForFixture({ home, away, lh, la, rho = -0.11, liveOdds 
     ? Number((1 / ((1 / sharp2) + (1 / sharpX)) * 0.98).toFixed(2))
     : Number((1 / Math.max(0.10, dc.pX2) * 0.96).toFixed(2));
 
+  const hasOuOdds = Boolean(liveOdds?.closeOver25 && liveOdds?.closeUnder25);
+  const allowUnder35 = hasOuOdds && (lh + la <= 2.45);
+
   const candidates = [
     { pickCode: '1X', market: `${home} Win or Draw (1X)`, prob: dc.p1X, sharpOdds: Math.max(1.06, sharp1X) },
     { pickCode: 'X2', market: `${away} Win or Draw (X2)`, prob: dc.pX2, sharpOdds: Math.max(1.06, sharpX2) },
-    { pickCode: 'U3.5', market: 'Under 3.5 Total Goals', prob: dc.pUnder35, sharpOdds: Number(Math.max(1.08, (1 / dc.pUnder35) * 0.96).toFixed(2)) },
+    ...(allowUnder35 ? [{ pickCode: 'U3.5', market: 'Under 3.5 Total Goals', prob: dc.pUnder35, sharpOdds: Number(Math.max(1.08, (1 / dc.pUnder35) * 0.96).toFixed(2)) }] : []),
     { pickCode: 'O1.5', market: 'Over 1.5 Total Match Goals', prob: dc.pOver15, sharpOdds: Number(Math.max(1.08, (1 / dc.pOver15) * 0.96).toFixed(2)) },
     { pickCode: '1', market: `${home} Win (1)`, prob: dc.pHome, sharpOdds: Math.max(1.08, sharp1) },
     { pickCode: '2', market: `${away} Win (2)`, prob: dc.pAway, sharpOdds: Math.max(1.08, sharp2) },
