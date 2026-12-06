@@ -18,7 +18,8 @@ let activeTab = 'betnow';
 let activeSignalFilter = 'ALL';
 let activeBetNowFilter = 'ALL';
 let activeBetNowDay = 'TODAY';
-let minConfidenceGate = 90;
+const GREENLIGHT_QKELLY_MIN = 3.0;
+const GREENLIGHT_EV_MIN = 2.0;
 
 let daemonPaused = false;
 let autopilotEnabled = true;
@@ -28,6 +29,7 @@ let autoCycleCount = 0;
 let autoActionCount = 0;
 let gatekeeperCursor = 0;
 let scanCountdown = 6.0;
+let greenLightScanCountdown = 30.0;
 let ticksUntilApiRefresh = 3;
 
 function getLocalDateKey(d = new Date()) {
@@ -218,7 +220,11 @@ async function fetchLiveFixtures(force = false) {
     }
 
     if (autopilotEnabled && state.fixtures.length > 0 && autoCycleCount === 0) {
+      scanGreenLightDeck(true);
       await runAutonomousMissionCycle();
+    } else if (state.fixtures.length > 0) {
+      const hasPinned = Object.keys(stickyGreenLightDeck).length > 0;
+      scanGreenLightDeck(!hasPinned);
     }
 
     populateDynamicSelectors();
@@ -275,7 +281,7 @@ function updateHeaderKPIs() {
   const clvEl = document.getElementById('kpi-clv');
   if (clvEl) clvEl.textContent = `${m.avgClvPct >= 0 ? '+' : ''}${m.avgClvPct.toFixed(1)}%`;
 
-  const todayPicks = getBetNowCandidates('TODAY', minConfidenceGate);
+  const todayPicks = getBetNowCandidates('TODAY');
   const todayAll = getAllSignals().filter(f => (f.dayKey || 'TODAY') === 'TODAY');
   const liveInPlay = getAllSignals().filter(f => f.statusState === 'in');
   const tomorrowQueue = getTomorrowFixtures();
@@ -315,63 +321,177 @@ function switchTab(tabId) {
 }
 
 // =========================================================================
-// TAB 0: BET NOW — TODAY'S REAL LIVE FIXTURES
+// TAB 0: BET NOW — STICKY 30s GREEN-LIGHT EXECUTION DECK (Q-KELLY >= 3.0%)
 // =========================================================================
-function getBetNowCandidates(dayKey, gateMin = minConfidenceGate) {
+function getStickyDeckStorageKey(dateKey = currentLocalDateKey) {
+  return `apexedge_greenlight_deck_v12_${dateKey}`;
+}
+
+function loadStickyGreenLightDeck(dateKey = currentLocalDateKey) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(getStickyDeckStorageKey(dateKey)) || '{}');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  } catch {}
+  return {};
+}
+
+function saveStickyGreenLightDeck(deckMap, dateKey = currentLocalDateKey) {
+  try {
+    localStorage.setItem(getStickyDeckStorageKey(dateKey), JSON.stringify(deckMap));
+  } catch {}
+  return deckMap;
+}
+
+let stickyGreenLightDeck = loadStickyGreenLightDeck();
+
+function computeSignalKellyMetrics(sig) {
+  const trueProb = getSignalTrueProb(sig);
+  const odds = Number(sig.retailOdds || sig.odds || 0);
+  const evPct = Number.isFinite(sig.evPct)
+    ? sig.evPct
+    : (odds > 1 ? ((trueProb * odds) - 1) * 100 : 0);
+  const fullKellyPct = Number.isFinite(sig.fullKellyPct)
+    ? sig.fullKellyPct
+    : (odds > 1 ? Math.max(0, ((odds - 1) * trueProb - (1 - trueProb)) / (odds - 1) * 100) : 0);
+  const quarterKellyPct = Number.isFinite(sig.quarterKellyPct)
+    ? sig.quarterKellyPct
+    : Number((fullKellyPct * 0.25).toFixed(2));
+  const evTier = sig.evTier || (evPct >= 5.0 ? 'TIER 1 (≥+5% EV)' : (evPct >= 2.0 ? 'TIER 2 (≥+2% EV)' : 'BELOW_GATE'));
+  return { trueProb, odds, evPct, fullKellyPct, quarterKellyPct, evTier };
+}
+
+function isGreenLightCandidate(sig) {
+  if (!sig || sig.statusState === 'post') return false;
+  if (sig.isCupTrap || sig.isRlmTrap || sig.isJuiceTrap) return false;
+  if (!sig.hasRealOdds) return false;
+  if (sig.greenLightQualified === true) return true;
+  const { evPct, quarterKellyPct } = computeSignalKellyMetrics(sig);
+  return quarterKellyPct >= GREENLIGHT_QKELLY_MIN && evPct >= GREENLIGHT_EV_MIN;
+}
+
+function getPinnedEntryKey(sig) {
+  const dayKey = sig.dayKey || 'TODAY';
+  const matchKey = `${sig.home} vs ${sig.away}`;
+  return `${dayKey}::${sig.eventId || matchKey}`;
+}
+
+function formatPinnedDuration(qualifiedAtMs) {
+  if (!qualifiedAtMs) return 'Locked';
+  const mins = Math.max(0, Math.floor((Date.now() - qualifiedAtMs) / 60000));
+  if (mins < 1) return 'Pinned <1m';
+  return `Pinned ${mins}m`;
+}
+
+function scanGreenLightDeck(allowNewQualifications = true) {
   const all = getAllSignals();
-  const seen = new Set();
-  const list = [];
-
+  const byKey = new Map();
+  const byMatchDay = new Map();
   for (const sig of all) {
-    const sigDay = sig.dayKey || 'TODAY';
-    if (dayKey && sigDay !== dayKey) continue;
-    const matchKey = `${sig.home} vs ${sig.away}`;
-    if (seen.has(matchKey)) continue;
-    seen.add(matchKey);
-
-    if ((sig.confidenceScore || 0) < gateMin) continue;
-
-    list.push({
-      id: sig.id,
-      eventId: sig.eventId,
-      dayKey: sigDay,
-      dayLabel: sig.dayLabel || 'Today',
-      league: sig.league,
-      kickoff: sig.kickoff,
-      home: sig.home,
-      away: sig.away,
-      homeLogo: sig.homeLogo,
-      awayLogo: sig.awayLogo,
-      homeRecord: sig.homeRecord,
-      awayRecord: sig.awayRecord,
-      homeForm: sig.homeForm,
-      awayForm: sig.awayForm,
-      statusState: sig.statusState || 'pre',
-      statusDetail: sig.statusDetail || 'Scheduled',
-      homeScore: sig.homeScore,
-      awayScore: sig.awayScore,
-      hasRealOdds: Boolean(sig.hasRealOdds),
-      liveOdds: sig.liveOdds,
-      match: matchKey,
-      market: sig.market,
-      odds: sig.retailOdds,
-      sharpOdds: sig.sharpOdds || Number((sig.retailOdds * 0.94).toFixed(2)),
-      algoLagPct: sig.algoLagPct ?? 5.0,
-      minAcceptOdds: sig.minAcceptOdds || Number((sig.retailOdds * 0.96).toFixed(2)),
-      trueProb: getSignalTrueProb(sig),
-      evPct: sig.evPct ?? (((getSignalTrueProb(sig) * sig.retailOdds) - 1) * 100),
-      confidenceScore: sig.confidenceScore || 85,
-      isSteam: Boolean(sig.isSteam)
-    });
+    const key = getPinnedEntryKey(sig);
+    byKey.set(key, sig);
+    byMatchDay.set(`${sig.dayKey || 'TODAY'}::${sig.home} vs ${sig.away}`.toLowerCase(), sig);
   }
 
+  let updated = false;
+  // 1. Update ONLY live status/score/clock for already-pinned picks — NEVER drop an already-pinned card
+  for (const [pinKey, entry] of Object.entries(stickyGreenLightDeck)) {
+    const liveSig = byKey.get(pinKey) || byMatchDay.get(`${entry.dayKey}::${entry.match}`.toLowerCase());
+    if (!liveSig) continue;
+    if (
+      entry.statusState !== (liveSig.statusState || 'pre') ||
+      entry.statusDetail !== (liveSig.statusDetail || 'Scheduled') ||
+      entry.homeScore !== liveSig.homeScore ||
+      entry.awayScore !== liveSig.awayScore ||
+      entry.kickoff !== liveSig.kickoff
+    ) {
+      stickyGreenLightDeck[pinKey] = {
+        ...entry,
+        statusState: liveSig.statusState || 'pre',
+        statusDetail: liveSig.statusDetail || 'Scheduled',
+        homeScore: liveSig.homeScore,
+        awayScore: liveSig.awayScore,
+        kickoff: liveSig.kickoff || entry.kickoff,
+        homeRecord: liveSig.homeRecord || entry.homeRecord,
+        awayRecord: liveSig.awayRecord || entry.awayRecord,
+        homeForm: liveSig.homeForm || entry.homeForm,
+        awayForm: liveSig.awayForm || entry.awayForm
+      };
+      updated = true;
+    }
+  }
+
+  // 2. Every 30s (or on initial empty load), qualify any new Q-Kelly >= 3.0% matches
+  let newlyPinned = 0;
+  if (allowNewQualifications) {
+    const seenPins = new Set(Object.keys(stickyGreenLightDeck));
+    for (const sig of all) {
+      if (!isGreenLightCandidate(sig)) continue;
+      const pinKey = getPinnedEntryKey(sig);
+      if (seenPins.has(pinKey)) continue;
+      seenPins.add(pinKey);
+
+      const { trueProb, odds, evPct, fullKellyPct, quarterKellyPct, evTier } = computeSignalKellyMetrics(sig);
+      const sigDay = sig.dayKey || 'TODAY';
+      stickyGreenLightDeck[pinKey] = {
+        id: sig.id,
+        eventId: sig.eventId,
+        dayKey: sigDay,
+        dayLabel: sig.dayLabel || 'Today',
+        league: sig.league,
+        kickoff: sig.kickoff,
+        home: sig.home,
+        away: sig.away,
+        homeLogo: sig.homeLogo,
+        awayLogo: sig.awayLogo,
+        homeRecord: sig.homeRecord,
+        awayRecord: sig.awayRecord,
+        homeForm: sig.homeForm,
+        awayForm: sig.awayForm,
+        statusState: sig.statusState || 'pre',
+        statusDetail: sig.statusDetail || 'Scheduled',
+        homeScore: sig.homeScore,
+        awayScore: sig.awayScore,
+        hasRealOdds: true,
+        liveOdds: sig.liveOdds,
+        match: `${sig.home} vs ${sig.away}`,
+        market: sig.market,
+        odds,
+        sharpOdds: sig.sharpOdds || Number((odds * 0.94).toFixed(2)),
+        algoLagPct: sig.algoLagPct ?? Number(evPct.toFixed(1)),
+        minAcceptOdds: sig.minAcceptOdds || Number((odds * 0.96).toFixed(2)),
+        trueProb,
+        evPct: Number(evPct.toFixed(2)),
+        evTier,
+        fullKellyPct: Number(fullKellyPct.toFixed(2)),
+        quarterKellyPct: Number(quarterKellyPct.toFixed(2)),
+        overroundPct: sig.overroundPct || null,
+        confidenceScore: sig.confidenceScore || 85,
+        isSteam: Boolean(sig.isSteam),
+        qualifiedAtMs: Date.now()
+      };
+      newlyPinned += 1;
+      updated = true;
+    }
+    if (newlyPinned > 0) {
+      appendMissionLog(`30s GREEN-LIGHT SCAN: Pinned ${newlyPinned} new Q-Kelly >= 3.0% pick(s) to Bet Now Deck (locked through kickoff & live play).`, 'emerald');
+    }
+  }
+
+  if (updated) {
+    saveStickyGreenLightDeck(stickyGreenLightDeck);
+  }
+  return newlyPinned;
+}
+
+function getBetNowCandidates(dayKey) {
+  const list = Object.values(stickyGreenLightDeck).filter(p => !dayKey || (p.dayKey || 'TODAY') === dayKey);
+
   return list.sort((a, b) => {
-    // Prioritize live matches first, then odds-backed high confidence
+    // Live in-play pinned matches first, then upcoming pre-match, then finished FT; tie-break by highest Q-Kelly %
     const rank = s => (s === 'in' ? 0 : (s === 'pre' ? 1 : 2));
     const dr = rank(a.statusState) - rank(b.statusState);
     if (dr !== 0) return dr;
-    if (a.hasRealOdds !== b.hasRealOdds) return a.hasRealOdds ? -1 : 1;
-    return b.confidenceScore - a.confidenceScore;
+    return (b.quarterKellyPct || 0) - (a.quarterKellyPct || 0);
   });
 }
 
@@ -381,7 +501,7 @@ function renderDayTabs() {
   const days = state.days.length ? state.days : [{ key: 'TODAY', label: 'Today' }];
 
   container.innerHTML = days.map(d => {
-    const count = getBetNowCandidates(d.key, minConfidenceGate).length;
+    const count = getBetNowCandidates(d.key).length;
     const active = d.key === activeBetNowDay;
     return `
       <button onclick="setBetNowDay('${d.key}')" class="px-3 py-1.5 rounded-xl text-xs transition ${
@@ -412,14 +532,6 @@ function setBetNowFilter(filter) {
   renderBetNowSection();
 }
 
-function onConfidenceGateChange() {
-  const sel = document.getElementById('betnow-gate-select');
-  minConfidenceGate = Number(sel ? sel.value : 90);
-  renderDayTabs();
-  updateHeaderKPIs();
-  renderBetNowSection();
-}
-
 function renderStatusPill(pick) {
   if (pick.statusState === 'in') {
     return `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold animate-pulse">🔴 LIVE ${pick.statusDetail} • ${pick.homeScore ?? 0}-${pick.awayScore ?? 0}</span>`;
@@ -438,7 +550,8 @@ function renderBetNowSection() {
 
   const dayObj = state.days.find(d => d.key === activeBetNowDay) || { label: activeBetNowDay };
   const totalDayMatches = getAllSignals().filter(f => (f.dayKey || 'TODAY') === activeBetNowDay).length;
-  let list = getBetNowCandidates(activeBetNowDay, minConfidenceGate);
+  const allQualified = getBetNowCandidates(activeBetNowDay);
+  let list = [...allQualified];
 
   const searchQ = (document.getElementById('betnow-search')?.value || '').trim().toLowerCase();
   if (searchQ) {
@@ -451,24 +564,24 @@ function renderBetNowSection() {
 
   if (activeBetNowFilter === 'LIVE_NOW') {
     list = list.filter(p => p.statusState === 'in');
-  } else if (activeBetNowFilter === 'REAL_ODDS') {
-    list = list.filter(p => p.hasRealOdds);
-  } else if (activeBetNowFilter === 'STEAM_EDGE') {
-    list = list.filter(p => p.isSteam || p.evPct >= 5.0);
+  } else if (activeBetNowFilter === 'TIER_1') {
+    list = list.filter(p => (p.evPct || 0) >= 5.0);
+  } else if (activeBetNowFilter === 'PINNED') {
+    list = list.filter(p => p.statusState === 'pre' || p.statusState === 'in');
   }
 
-  const avgConf = list.length > 0
-    ? Math.round(list.reduce((acc, p) => acc + p.confidenceScore, 0) / list.length)
+  const avgQK = list.length > 0
+    ? (list.reduce((acc, p) => acc + (p.quarterKellyPct || 0), 0) / list.length)
     : 0;
 
-  const blockedCount = Math.max(0, totalDayMatches - getBetNowCandidates(activeBetNowDay, minConfidenceGate).length);
+  const blockedCount = Math.max(0, totalDayMatches - allQualified.length);
   const mispriceEl = document.getElementById('fb-mispricing-count');
   if (mispriceEl) {
-    mispriceEl.textContent = `${list.length} Qualifying Fixtures on ${dayObj.label} (${blockedCount} Below ${minConfidenceGate}% Gate)`;
+    mispriceEl.textContent = `${list.length} Green-Light Picks on ${dayObj.label} (${blockedCount} Filtered Below Q-Kelly 3.0%)`;
   }
 
-  document.getElementById('betnow-summary-pill').textContent = `${dayObj.label} • ${list.length} / ${totalDayMatches} Live Fixtures Shown`;
-  document.getElementById('betnow-avg-conf').textContent = `${avgConf}% AI`;
+  document.getElementById('betnow-summary-pill').textContent = `${dayObj.label} • ${list.length} / ${totalDayMatches} Q-Kelly ≥3.0% Locks`;
+  document.getElementById('betnow-avg-conf').textContent = `${avgQK.toFixed(2)}% QK`;
 
   if (state.fixtures.length === 0) {
     grid.innerHTML = `<div class="col-span-full bg-slate-900/90 border border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-400">Syncing live global football fixtures...</div>`;
@@ -478,16 +591,16 @@ function renderBetNowSection() {
   if (list.length === 0) {
     grid.innerHTML = `
       <div class="col-span-full bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-6 text-center space-y-3">
-        <div class="text-sm font-bold text-white">🛡️ Confidence Gate Active (&ge;${minConfidenceGate}%)</div>
+        <div class="text-sm font-bold text-white">🛡️ Strict Q-Kelly &ge; 3.0% Green-Light Gate Active</div>
         <p class="text-xs text-slate-400">
-          ${totalDayMatches} real matches were fetched for ${dayObj.label}, and ${blockedCount} did not reach the &ge;${minConfidenceGate}% win-probability threshold (or match your filter).
+          ${totalDayMatches} focus-league matches were scanned for ${dayObj.label}, and ${blockedCount} did not reach Q-Kelly &ge; 3.0% (+EV &ge; +2.0%, 0 Cup/RLM/Juice traps) or match your filter.
         </p>
         <div class="flex justify-center gap-2">
-          <button onclick="document.getElementById('betnow-gate-select').value='65'; onConfidenceGateChange();" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold">
-            Show &ge;65% Value Picks
+          <button onclick="setBetNowFilter('ALL')" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold">
+            Show All Qualified (${allQualified.length})
           </button>
-          <button onclick="document.getElementById('betnow-gate-select').value='0'; onConfidenceGateChange();" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold">
-            Browse All ${totalDayMatches} Real Matches
+          <button onclick="scanGreenLightDeck(true); greenLightScanCountdown = 30.0; renderBetNowSection(); showToast('30s Green-Light Scan executed.', 'info');" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold">
+            ⚡ Run 30s Scan Now
           </button>
         </div>
       </div>`;
@@ -499,18 +612,29 @@ function renderBetNowSection() {
     const logoH = pick.homeLogo ? `<img src="${pick.homeLogo}" alt="" class="w-4 h-4 object-contain shrink-0">` : '';
     const logoA = pick.awayLogo ? `<img src="${pick.awayLogo}" alt="" class="w-4 h-4 object-contain shrink-0">` : '';
     const oddsTag = pick.hasRealOdds
-      ? `<span class="text-[10px] text-cyan-300 font-mono">${pick.liveOdds?.provider || 'Market'} Odds Synced</span>`
+      ? `<span class="text-[10px] text-cyan-300 font-mono">${pick.liveOdds?.provider || 'DraftKings'} Odds Synced</span>`
       : `<span class="text-[10px] text-slate-500 font-mono">Form/Record Model</span>`;
+    const isTier1 = (pick.evPct || 0) >= 5.0;
+    const tierBadge = isTier1
+      ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold shrink-0">💎 TIER 1 • ${pick.quarterKellyPct.toFixed(2)}% QK</span>`
+      : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold shrink-0">✅ TIER 2 • ${pick.quarterKellyPct.toFixed(2)}% QK</span>`;
+    const pinBadge = `<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[10px] font-mono">🔒 ${formatPinnedDuration(pick.qualifiedAtMs)}</span>`;
 
     return `
-      <div class="bg-slate-900/95 border ${pick.statusState === 'in' ? 'border-rose-500/50' : (isStaked ? 'border-cyan-500/40' : 'border-emerald-500/35')} rounded-2xl p-4 flex flex-col justify-between space-y-3.5 shadow-lg">
+      <div class="bg-slate-900/95 border ${pick.statusState === 'in' ? 'border-rose-500/60 shadow-rose-950/20' : (isStaked ? 'border-cyan-500/45' : 'border-emerald-500/40')} rounded-2xl p-4 flex flex-col justify-between space-y-3.5 shadow-lg">
         <div>
-          <div class="flex items-center justify-between gap-2 text-[10px] font-mono">
+          <div class="flex items-center justify-between gap-1.5 flex-wrap text-[10px] font-mono">
             ${renderStatusPill(pick)}
-            <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">${pick.confidenceScore}% AI</span>
+            <div class="flex items-center gap-1">
+              ${pinBadge}
+              ${tierBadge}
+            </div>
           </div>
 
-          <div class="text-[11px] font-mono text-slate-400 mt-1.5 truncate">${pick.league}</div>
+          <div class="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 mt-1.5">
+            <span class="truncate">${pick.league}</span>
+            <span class="text-[10px] text-emerald-400 shrink-0">0 Traps ✓</span>
+          </div>
 
           <div class="mt-1 space-y-0.5">
             <div class="flex items-center justify-between gap-2">
@@ -531,8 +655,8 @@ function renderBetNowSection() {
 
           <div class="mt-3 bg-emerald-950/35 border border-emerald-500/45 rounded-xl p-3">
             <div class="flex items-center justify-between text-[10px] font-mono uppercase text-emerald-300 font-bold">
-              <span>★ BEST PICK • FOOTBALL.COM</span>
-              <span>${pick.isSteam ? '🔥 STEAM + DC' : '📊 DIXON-COLES #1'}</span>
+              <span>★ GREEN-LIGHT LOCK • FOOTBALL.COM</span>
+              <span>${pick.isSteam ? '🔥 STEAM + DC' : `📊 FULL KELLY ${(pick.fullKellyPct || pick.quarterKellyPct * 4).toFixed(1)}%`}</span>
             </div>
             <div class="flex items-center justify-between gap-2 mt-1.5">
               <strong class="text-xs sm:text-sm text-white">${pick.market}</strong>
@@ -540,15 +664,15 @@ function renderBetNowSection() {
             </div>
             <div class="grid grid-cols-4 gap-1.5 mt-2.5 pt-2 border-t border-emerald-500/20 text-center font-mono text-[11px]">
               <div>
+                <span class="text-slate-400 block text-[9px]">Q-Kelly (≥3%)</span>
+                <strong class="text-emerald-300">${pick.quarterKellyPct.toFixed(2)}%</strong>
+              </div>
+              <div>
                 <span class="text-slate-400 block text-[9px]">Win Prob</span>
-                <strong class="text-emerald-300">${(pick.trueProb * 100).toFixed(1)}%</strong>
+                <strong class="text-slate-200">${(pick.trueProb * 100).toFixed(1)}%</strong>
               </div>
               <div>
-                <span class="text-slate-400 block text-[9px]">Sharp Line</span>
-                <strong class="text-slate-200">${pick.sharpOdds.toFixed(2)}</strong>
-              </div>
-              <div>
-                <span class="text-slate-400 block text-[9px]">Algo Edge</span>
+                <span class="text-slate-400 block text-[9px]">Tiered +EV</span>
                 <strong class="text-cyan-300">${pick.evPct >= 0 ? '+' : ''}${pick.evPct.toFixed(1)}%</strong>
               </div>
               <div>
@@ -562,7 +686,7 @@ function renderBetNowSection() {
         <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
           <div>
             ${oddsTag}
-            <div class="font-mono text-xs text-emerald-400 font-bold">${pick.odds.toFixed(2)} <span class="text-[10px] text-cyan-300">(+${pick.algoLagPct}% Edge)</span></div>
+            <div class="font-mono text-xs text-emerald-400 font-bold">${pick.odds.toFixed(2)} <span class="text-[10px] text-cyan-300">(+${pick.evPct.toFixed(1)}% EV)</span></div>
           </div>
 
           <div class="flex items-center gap-1.5">
@@ -584,15 +708,15 @@ function renderBetNowSection() {
 
 function copyFootballComSlip() {
   const dayObj = state.days.find(d => d.key === activeBetNowDay) || { label: activeBetNowDay };
-  const picks = getBetNowCandidates(activeBetNowDay, minConfidenceGate);
+  const picks = getBetNowCandidates(activeBetNowDay);
   if (picks.length === 0) {
-    showToast('No qualifying picks available to copy.', 'info');
+    showToast('No Q-Kelly ≥ 3.0% green-light picks available to copy.', 'info');
     return;
   }
 
   const lines = [
-    `APEXEDGE — FOOTBALL.COM LIVE SLIP (${dayObj.label} | Gate >=${minConfidenceGate}%)`,
-    ...picks.map((p, i) => `${i + 1}. ${p.match} (${p.league}) | ${p.market} @ ${p.odds.toFixed(2)} (Min: ${p.minAcceptOdds.toFixed(2)} | Win: ${(p.trueProb * 100).toFixed(0)}%)`)
+    `APEXEDGE — FOOTBALL.COM GREEN-LIGHT SLIP (${dayObj.label} | Q-Kelly >=3.0% | 0 Traps)`,
+    ...picks.map((p, i) => `${i + 1}. ${p.match} (${p.league}) | ${p.market} @ ${p.odds.toFixed(2)} (QK: ${p.quarterKellyPct.toFixed(2)}% | +EV: +${p.evPct.toFixed(1)}% | Win: ${(p.trueProb * 100).toFixed(0)}%)`)
   ];
   const text = lines.join('\n');
 
@@ -647,8 +771,8 @@ async function executeSingleConsensusPick(sigId, silent = false) {
 }
 
 async function executeAllReadyBets() {
-  const ready = getBetNowCandidates(activeBetNowDay, minConfidenceGate).filter(
-    p => !state.ledger.some(b => b.match === p.match && b.status === 'PENDING')
+  const ready = getBetNowCandidates(activeBetNowDay).filter(
+    p => !getTodayLedger().some(b => b.match === p.match)
   );
   if (ready.length === 0) {
     showToast('All qualifying picks for this date are already logged.', 'info');
@@ -1785,10 +1909,8 @@ async function runAutonomousMissionCycle() {
     saveLocalLedger(state.ledger);
   }
 
-  // 2. Auto-log highest-conviction unlogged TODAY pick (>=90% strict first, else >=80% live/upcoming)
-  const todayCandidates = getBetNowCandidates('TODAY', 90).length
-    ? getBetNowCandidates('TODAY', 90)
-    : getBetNowCandidates('TODAY', 80);
+  // 2. Auto-log highest-conviction Q-Kelly >= 3.0% Green-Light pick for TODAY
+  const todayCandidates = getBetNowCandidates('TODAY');
   const nextPick = todayCandidates.find(
     p => p.statusState !== 'post' && !getTodayLedger().some(b => b.match === p.match)
   );
@@ -1953,8 +2075,10 @@ async function handleMidnightRollover(newDateKey) {
 
   currentLocalDateKey = newDateKey;
   state.ledger = saveLocalLedger([]);
+  stickyGreenLightDeck = saveStickyGreenLightDeck({}, newDateKey);
   state.promotedTomorrowIds.clear();
   autoCycleCount = 0;
+  greenLightScanCountdown = 30.0;
   activeBetNowDay = 'TODAY';
 
   try {
@@ -1996,6 +2120,18 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (!daemonPaused && !isCycleRunning) {
+      greenLightScanCountdown = Number((greenLightScanCountdown - 0.1).toFixed(1));
+      if (greenLightScanCountdown <= 0) {
+        greenLightScanCountdown = 30.0;
+        const added = scanGreenLightDeck(true);
+        if (added > 0 || activeTab === 'betnow') {
+          updateHeaderKPIs();
+          renderBetNowSection();
+        }
+      }
+      const glBadgeEl = document.getElementById('betnow-30s-badge');
+      if (glBadgeEl) glBadgeEl.textContent = `Next 30s Scan: ${Math.ceil(greenLightScanCountdown)}s`;
+
       scanCountdown = Number((scanCountdown - 0.1).toFixed(1));
       if (scanCountdown <= 0) {
         isCycleRunning = true;

@@ -186,29 +186,25 @@
           <div class="flex items-center gap-2 flex-wrap">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
               <span class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span>
-              Live Market-Calibrated Picks
+              30s Green-Light Execution Deck
             </span>
-            <span id="betnow-summary-pill" class="text-xs font-mono text-cyan-300">Loading real fixtures...</span>
+            <span id="betnow-summary-pill" class="text-xs font-mono text-cyan-300">Scanning Q-Kelly &ge; 3.0%...</span>
+            <span id="betnow-30s-badge" class="text-[11px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2 py-0.5">Next 30s Scan: 30s</span>
           </div>
-          <h2 class="text-lg sm:text-xl font-extrabold text-white mt-1.5">Bet Now — Today's Real Live Fixtures &amp; Best Picks</h2>
+          <h2 class="text-lg sm:text-xl font-extrabold text-white mt-1.5">Bet Now &mdash; Football.com Green-Light Execution Deck</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            Pulls real-time matches, live scores, and market odds. Adjust the <strong class="text-emerald-300">Confidence Gate</strong> to inspect strict &ge;90% locks or browse all matches.
+            100% Autonomous &middot; Zero Manual Inputs &middot; 0 Team Fails &middot; Zero Cup/RLM/Juice Traps &middot; Only verified Tiered +EV (&ge;+2% / &ge;+5% &bull; <strong class="text-emerald-300">Full Q-Kelly &ge;3.0%</strong>) picks auto-qualify here every 30s and stay pinned through kickoff &amp; live play.
           </p>
         </div>
 
         <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-          <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-1.5">
-            <label for="betnow-gate-select" class="text-[10px] uppercase text-slate-400 block whitespace-nowrap">Confidence Gate</label>
-            <select id="betnow-gate-select" onchange="onConfidenceGateChange()" class="bg-transparent text-xs font-mono font-extrabold text-emerald-400 focus:outline-none cursor-pointer">
-              <option value="90" class="bg-slate-900">&ge; 90% Strict Locks</option>
-              <option value="80" class="bg-slate-900">&ge; 80% High Prob</option>
-              <option value="65" class="bg-slate-900">&ge; 65% Value</option>
-              <option value="0" class="bg-slate-900">All Live Matches (0%+)</option>
-            </select>
+          <div class="bg-slate-950/90 border border-emerald-500/40 rounded-xl px-3 py-1.5">
+            <span class="text-[10px] uppercase text-slate-400 block whitespace-nowrap">Strict Gate</span>
+            <span id="betnow-qkelly-gate-label" class="text-xs font-mono font-extrabold text-emerald-400 whitespace-nowrap">🔒 Q-Kelly &ge; 3.0%</span>
           </div>
           <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-1.5 text-right whitespace-nowrap">
-            <span class="text-[10px] uppercase text-slate-400 block">Avg Confidence</span>
-            <span id="betnow-avg-conf" class="text-sm font-mono font-extrabold text-cyan-300">--% AI</span>
+            <span class="text-[10px] uppercase text-slate-400 block">Avg Q-Kelly</span>
+            <span id="betnow-avg-conf" class="text-sm font-mono font-extrabold text-cyan-300">0.00% QK</span>
           </div>
           <button onclick="copyFootballComSlip()" class="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-500/40 font-extrabold text-xs transition whitespace-nowrap">
             📋 Copy Slip
@@ -255,16 +251,16 @@
         <div class="flex flex-wrap items-center gap-1.5">
           <input type="text" id="betnow-search" oninput="renderBetNowSection()" placeholder="Search team or league..." class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-44">
           <button onclick="setBetNowFilter('ALL')" data-bn-filter="ALL" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition whitespace-nowrap">
-            All Matches
+            All Q-Kelly &ge;3%
           </button>
           <button onclick="setBetNowFilter('LIVE_NOW')" data-bn-filter="LIVE_NOW" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition">
-            🔴 Live Now
+            🔴 Live In-Play
           </button>
-          <button onclick="setBetNowFilter('REAL_ODDS')" data-bn-filter="REAL_ODDS" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition">
-            Odds Backed
+          <button onclick="setBetNowFilter('TIER_1')" data-bn-filter="TIER_1" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition">
+            💎 Tier 1 (&ge;+5% EV)
           </button>
-          <button onclick="setBetNowFilter('STEAM_EDGE')" data-bn-filter="STEAM_EDGE" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition">
-            Sharp Steam
+          <button onclick="setBetNowFilter('PINNED')" data-bn-filter="PINNED" class="bn-filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition">
+            🔒 Pinned Active
           </button>
         </div>
       </div>

@@ -296,12 +296,25 @@ function selectBestMarketForFixture({ home, away, lh, la, rho = -0.11, liveOdds 
     const fairOdds = Number((1 / Math.max(0.05, c.prob)).toFixed(2));
     const retailOdds = Number(Math.max(1.12, Math.max(c.sharpOdds * 1.05, fairOdds * 1.03)).toFixed(2));
     const evPct = ((c.prob * retailOdds) - 1) * 100;
+    const b = retailOdds - 1;
+    const fullKellyPct = b > 0 ? Math.max(0, ((b * c.prob - (1 - c.prob)) / b) * 100) : 0;
+    const quarterKellyPct = Number((fullKellyPct * 0.25).toFixed(2));
+    const evTier = evPct >= 5.0 ? 'TIER 1 (≥+5% EV)' : (evPct >= 2.0 ? 'TIER 2 (≥+2% EV)' : 'BELOW_GATE');
     const confidenceScore = Math.min(99, Math.round((c.prob * 100 * 0.97) + Math.max(0, evPct * 0.55)));
-    return { ...c, fairOdds, retailOdds, evPct, confidenceScore };
+    return {
+      ...c,
+      fairOdds,
+      retailOdds,
+      evPct,
+      fullKellyPct: Number(fullKellyPct.toFixed(2)),
+      quarterKellyPct,
+      evTier,
+      confidenceScore
+    };
   });
 
-  // Prefer highest win probability candidate; tiebreak by EV
-  scored.sort((a, b) => (b.prob - a.prob) || (b.evPct - a.evPct));
+  // Prefer highest Q-Kelly growth candidate; tiebreak by win probability & EV
+  scored.sort((a, b) => (b.quarterKellyPct - a.quarterKellyPct) || (b.prob - a.prob) || (b.evPct - a.evPct));
   return { best: scored[0], allCandidates: scored, dc };
 }
 
